@@ -12,7 +12,7 @@ class RefreshWorker(
     override suspend fun doWork(): Result {
         val platform = AndroidPlatform(applicationContext)
         return try {
-            sync(platform)
+            sync(platform, background = true)
             Result.success()
         } catch (e: CancellationException) {
             throw e

@@ -127,7 +127,7 @@ private val iosScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 fun syncIos(callback: IosSyncCallback) {
     iosScope.launch {
         val success = runCatching {
-            sync(IosPlatform)
+            sync(IosPlatform, background = true)
             load(IosPlatform).places.none { it.feed.status == SyncStatus.STALE }
         }
             .getOrDefault(false)

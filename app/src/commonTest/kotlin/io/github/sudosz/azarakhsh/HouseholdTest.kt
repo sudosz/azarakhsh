@@ -95,4 +95,27 @@ class HouseholdTest {
         val alerts = home.copy(places = listOf(old)).alerts(now)
         assertTrue(alerts.first().body.contains(Words(home.language).stale))
     }
+
+    @Test
+    fun onlyAnAcceptedBackgroundRefreshRecordsSuccess() = runTest {
+        save(device, home)
+        var status = HttpStatusCode.ServiceUnavailable
+        HttpClient(MockEngine { respond("""{"status":200,"data":[]}""", status) }).use { client ->
+            val service = Provider(client)
+            syncWith(device, service, background = true)
+            assertNull(load(device).places.single().lastBackgroundSync)
+            assertEquals(2, device.alerts.size)
+            status = HttpStatusCode.OK
+            syncWith(device, service)
+            assertNull(load(device).places.single().lastBackgroundSync)
+            syncWith(device, service, background = true)
+            val saved = load(device).places.single()
+            assertEquals(saved.feed.schedule?.checkedAt, assertNotNull(saved.lastBackgroundSync))
+            status = HttpStatusCode.ServiceUnavailable
+            syncWith(device, service, background = true)
+            assertEquals(saved.lastBackgroundSync, load(device).places.single().lastBackgroundSync)
+            save(device, home.reset())
+            assertTrue(load(device).places.isEmpty())
+        }
+    }
 }

@@ -145,6 +145,14 @@ internal class Words(val language: Language) {
     val checked
         get() = choose("آخرین بررسی", "Last checked", "Son kontrol")
 
+    val backgroundSync
+        get() =
+            choose(
+                "آخرین همگام‌سازی در پس‌زمینه",
+                "Last background sync",
+                "Son arka plan eşitlemesi",
+            )
+
     val current
         get() =
             choose(

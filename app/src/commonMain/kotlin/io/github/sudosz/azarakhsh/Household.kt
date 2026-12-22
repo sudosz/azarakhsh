@@ -39,6 +39,7 @@ internal data class Place(
     val feed: Feed,
     val offsets: Set<Int> = setOf(30, 5),
     val account: Account? = null,
+    val lastBackgroundSync: Long? = null,
 )
 
 @Serializable
@@ -143,56 +144,66 @@ fun refresh(platform: Platform) = platform.schedule(pending(platform, nowMs()))
 private val syncing = Mutex()
 
 // Serialize the final read and write with foreground edits. Ktor suspends during network I/O.
-suspend fun sync(platform: Platform) =
+suspend fun sync(platform: Platform, background: Boolean = false) =
     withContext(Dispatchers.Main.immediate) {
-        syncWith(platform, provider)
+        syncWith(platform, provider, background)
     }
 
-internal suspend fun syncWith(platform: Platform, service: Provider) = syncing.withLock {
-    val initial = load(platform)
-    if (initial.demo || !platform.canConnect) return@withLock
-    val updates =
-        initial.places
-            .mapNotNull { place ->
-                val account = place.account ?: return@mapNotNull null
-                account.bill to service.fetch(account, nowMs())
-            }
-            .toMap()
-    if (updates.isEmpty()) return@withLock
-    // Re-read after the network round trip so disconnect and preference changes win.
-    val state = load(platform)
-    if (state.demo || state.places.isEmpty()) return@withLock
-    var changed = false
-    val places =
-        state.places.mapNotNull { place ->
-            val account = place.account ?: return@mapNotNull place
-            if (
-                initial.places.none {
-                    it.account?.bill == account.bill && it.account.token == account.token
+internal suspend fun syncWith(platform: Platform, service: Provider, background: Boolean = false) =
+    syncing.withLock {
+        val initial = load(platform)
+        if (initial.demo || !platform.canConnect) return@withLock
+        val updates =
+            initial.places
+                .mapNotNull { place ->
+                    val account = place.account ?: return@mapNotNull null
+                    account.bill to service.fetch(account, nowMs())
                 }
-            ) {
-                return@mapNotNull place
+                .toMap()
+        if (updates.isEmpty()) return@withLock
+        // Re-read after the network round trip so disconnect and preference changes win.
+        val state = load(platform)
+        if (state.demo || state.places.isEmpty()) return@withLock
+        var changed = false
+        val places =
+            state.places.mapNotNull { place ->
+                val account = place.account ?: return@mapNotNull place
+                if (
+                    initial.places.none {
+                        it.account?.bill == account.bill && it.account.token == account.token
+                    }
+                ) {
+                    return@mapNotNull place
+                }
+                val update = updates[account.bill] ?: return@mapNotNull place
+                val feed = reconcile(place.feed, update)
+                if (feed.status == SyncStatus.REVOKED) return@mapNotNull null
+                if (
+                    feed.status == SyncStatus.FRESH &&
+                        feed.schedule?.outages?.toSet() != place.feed.schedule?.outages?.toSet()
+                ) {
+                    changed = true
+                }
+                place.copy(
+                    feed = feed,
+                    account = account.takeUnless { feed.status == SyncStatus.EXPIRED },
+                    lastBackgroundSync =
+                        if (
+                            background &&
+                                update is Update.Snapshot &&
+                                feed !== place.feed &&
+                                feed.status == SyncStatus.FRESH
+                        )
+                            update.schedule.checkedAt
+                        else place.lastBackgroundSync,
+                )
             }
-            val update = updates[account.bill] ?: return@mapNotNull place
-            val feed = reconcile(place.feed, update)
-            if (feed.status == SyncStatus.REVOKED) return@mapNotNull null
-            if (
-                feed.status == SyncStatus.FRESH &&
-                    feed.schedule?.outages?.toSet() != place.feed.schedule?.outages?.toSet()
-            ) {
-                changed = true
-            }
-            place.copy(
-                feed = feed,
-                account = account.takeUnless { feed.status == SyncStatus.EXPIRED },
-            )
+        save(platform, state.copy(places = places))
+        if (changed && state.notify && platform.enabled()) {
+            val words = Words(state.language)
+            platform.test(words.changeAlert, words.changed)
         }
-    save(platform, state.copy(places = places))
-    if (changed && state.notify && platform.enabled()) {
-        val words = Words(state.language)
-        platform.test(words.changeAlert, words.changed)
     }
-}
 
 fun watchSummary(platform: Platform): String {
     val state = load(platform)

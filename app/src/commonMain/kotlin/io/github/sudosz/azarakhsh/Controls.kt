@@ -251,6 +251,15 @@ internal fun Settings(w: Words, state: Household, update: (Household) -> Unit, c
         if (state.demo)
             Toggle(w.offline, state.offline, w.demoWarning) { update(state.copy(offline = it)) }
     }
+    if (!state.demo) {
+        state.places.firstOrNull()?.lastBackgroundSync?.let { at ->
+            Text(
+                "${w.backgroundSync} · ${w.date(tehranDate(at))} ${w.time(at)}",
+                color = colors.onSurfaceVariant,
+                fontSize = 13.sp,
+            )
+        }
+    }
     Text(w.credit.replace("{0}", "sudosz") + " · GPL-3.0-only", color = colors.onSurfaceVariant)
     Text("Vazirmatn · SIL OFL 1.1", color = colors.onSurfaceVariant, fontSize = 13.sp)
     TextButton({ confirm = true }) { Text(w.disconnect, color = colors.error) }
