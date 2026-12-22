@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="350dp" android:height="138dp" android:viewportWidth="350" android:viewportHeight="138">
+    <path android:fillColor="#ffb03d" android:pathData="M56 69a36 36 0 1 0 72 0a36 36 0 1 0 -72 0"/>
+    <path android:fillColor="#c3bdb3" android:pathData="M0 64 16 70 42 57 53 60 65 54 86 69 102 66 137 81 173 70 185 72 225 53 246 63 254 62 274 74 305 58 316 61 339 51 350 56V138H0"/>
+    <path android:fillColor="#938f89" android:pathData="m0 78 28-12 16 5 17-4 23 14 29-8 26 11 13-2 23 4 22-10 33-11 20 10 14-1 24 6 36-12 26 6v64H0"/>
+    <path android:fillColor="#c3bdb3" android:pathData="M0 96h12V86h13v6h6v-8h8v8h14v-5h12v11h19V87h9v5h12V79h7v8h9v13h19V89h20v7h6v-5h12v3h17V81h15v9h6V77h9v19h19V86h10v5h9v-9h19v10h25v-8h10v12h14V83h11v-4h8v59H0"/>
+    <path android:fillColor="#333538" android:pathData="M49 10h1v23h1v10h2v5h4l-1 6-3 4-1 9 2 42h-9l2-42-1-9-3-4-1-6h4v-5h2V33h1Z"/>
+    <path android:fillColor="#333538" android:pathData="M0 94h17v18h5V98h12v10h7V95h18v13h11V94h9v16h8v-9h14v16h7V96h11v12h13v-7h17v14h9v-9h14V94h8v14h7v-8h20v9h7V88h6v-3h6v3h4v25h14v-9h10v-6h9v11h23v-9h11v14h14V95h19v9h6V90h14v48H0Z"/>
+    <path android:strokeColor="#333538" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M270 114 280 49l10 65m-16-26 12-10-10-10 8-8m3 28-13-10 10-10-8-8m-7 11 11-22 11 22zM266 83h28l-14-12z"/>
+    <path android:strokeColor="#333538" android:strokeWidth="1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M291 71q25 12 60-10M291 71q32 20 60 2M269 71Q187 108 114 76M266 83q-82 36-152 1M45 45h9m-12 5h15"/>
+    <path android:strokeColor="#ffb03d" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5 100h3m3 0h3m11 10h2m21-58h3m-7 51h3m4 0h4m-11 5h3m27-8h2m15 5h5m15-4h2m2 0h2m19 5h3m2 0h5m-10 6h3m36-11h2m15 4h3m4 0h3m15-11h3m2 0h3m-8 6h3m29 10h3m7-5h2m30 3h3m23-7h3m2 0h3m-8 5h3m21-10h4"/>
+</vector>

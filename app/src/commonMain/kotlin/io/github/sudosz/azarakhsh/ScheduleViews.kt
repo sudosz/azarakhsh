@@ -1,0 +1,292 @@
+package io.github.sudosz.azarakhsh
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import io.github.sudosz.azarakhsh.resources.*
+import kotlinx.datetime.*
+import org.jetbrains.compose.resources.painterResource
+
+private fun Feed.windows(day: LocalDate) =
+    schedule
+        ?.outages
+        .orEmpty()
+        .filter {
+            it.start < dayStart(day.plus(1, DateTimeUnit.DAY)) && it.end > dayStart(day)
+        }
+        .sortedBy { it.start }
+
+@Composable
+internal fun Today(
+    w: Words,
+    state: Household,
+    now: Long,
+    index: Int,
+    busy: Boolean,
+    refresh: () -> Unit,
+    tab: (Int) -> Unit,
+    select: (Int) -> Unit,
+    signIn: () -> Unit,
+) {
+    val place = state.places[index]
+    val feed = place.feed
+    val stale = state.offline || feed.stale(now)
+    val day = tehranDate(now)
+    val schedule = feed.schedule
+    val next = schedule?.outages?.filter { it.end > now }?.minByOrNull { it.start }
+    Panel {
+        Box(Modifier.fillMaxWidth().background(colors.surfaceVariant)) {
+            val rtl = w.language == Language.FA
+            Image(
+                painterResource(if (state.light) Res.drawable.daylight else Res.drawable.tehran),
+                null,
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .scale(if (rtl) 1f else -1f, 1f),
+                contentScale = ContentScale.FillWidth,
+            )
+            Column(Modifier.fillMaxWidth().padding(20.dp, 20.dp, 20.dp, 130.dp)) {
+                when {
+                    stale -> {
+                        Heading(if (feed.status == SyncStatus.EXPIRED) w.expired else w.stale)
+                        Text(w.unavailable)
+                    }
+                    next == null -> {
+                        Heading(w.place(index))
+                        Text(w.empty)
+                    }
+                    next.start <= now -> Heading(w.current)
+                    else -> {
+                        Text(
+                            w.upcoming.replace("{0}", w.place(index)),
+                            color = colors.onSurfaceVariant,
+                        )
+                        val minutes = (next.start - now + 59999) / 60000
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                w.num(minutes / 60),
+                                fontSize = 42.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(w.hours)
+                            Text(
+                                w.num(minutes % 60),
+                                fontSize = 42.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(w.minutes)
+                        }
+                    }
+                }
+                if (next != null) {
+                    val date = tehranDate(next.start)
+                    val label = if (date == day) w.today else w.date(date)
+                    Text(
+                        "$label · ${w.window(next)}",
+                        fontWeight = FontWeight.Bold,
+                        color = if (stale) colors.onSurfaceVariant else colors.primary,
+                    )
+                }
+            }
+        }
+        if (!stale) Timeline(w, now, feed.windows(day))
+        HorizontalDivider(color = colors.outlineVariant)
+        Row(
+            Modifier.fillMaxWidth().clickable { tab(2) }.padding(18.dp, 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(painterResource(Res.drawable.ic_bell), null, Modifier.size(21.dp))
+            Text(w.reminder, Modifier.weight(1f), fontSize = 14.sp)
+            val offsets = place.offsets.sortedDescending().joinToString(", ") { w.num(it) }
+            Text(
+                if (state.notify && offsets.isNotEmpty()) w.before.replace("{0}", offsets)
+                else w.off,
+                fontSize = 14.sp,
+            )
+            Chevron()
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Heading(w.locations)
+        TextButton(onClick = { tab(1) }) {
+            Text(w.week)
+            Chevron()
+        }
+    }
+    Locations(w, state, day, now, index, select)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val prefix = if (state.demo) w.sample + " · " else ""
+        val last =
+            schedule?.let { w.date(tehranDate(it.checkedAt)) + " " + w.time(it.checkedAt) } ?: "—"
+        Text(
+            prefix + w.checked + " " + last,
+            Modifier.weight(1f),
+            color = colors.onSurfaceVariant,
+            fontSize = 12.sp,
+        )
+        if (feed.status == SyncStatus.EXPIRED) TextButton(onClick = signIn) { Text(w.connect) }
+        else
+            TextButton(onClick = refresh, enabled = !busy && !state.offline) {
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp)) else Text(w.refresh)
+            }
+    }
+}
+
+@Composable
+private fun Timeline(w: Words, now: Long, windows: List<Outage>) {
+    val start = dayStart(tehranDate(now))
+    val mark = colors.onSurface
+    val active = colors.primary
+    val gray = colors.onSurfaceVariant.copy(alpha = .45f)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(Modifier.padding(20.dp, 12.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(32.dp)) {
+                val step = 1800000L
+                repeat(48) { i ->
+                    val t = start + i * step
+                    val planned = windows.any { it.start < t + step && it.end > t }
+                    val x = (i + .5f) * size.width / 48
+                    val height = (if (planned) 12 else if (i % 2 == 0) 9 else 6).dp.toPx()
+                    drawLine(
+                        if (planned) active else gray,
+                        Offset(x, center.y - height),
+                        Offset(x, center.y + height),
+                        3.dp.toPx(),
+                    )
+                }
+                val x = size.width * ((now - start) / 86400000f)
+                drawLine(mark, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                drawCircle(mark, 3.dp.toPx(), Offset(x, 3.dp.toPx()))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("00:00", "06:00", "12:00", "18:00", "24:00").forEach {
+                    Text(w.num(it), color = colors.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chevron() {
+    Icon(
+        painterResource(Res.drawable.ic_back),
+        null,
+        Modifier.size(17.dp)
+            .scale(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f, 1f),
+    )
+}
+
+@Composable
+private fun Locations(
+    w: Words,
+    state: Household,
+    day: LocalDate,
+    now: Long,
+    selected: Int,
+    select: (Int) -> Unit,
+) {
+    val icons = listOf(Res.drawable.ic_home, Res.drawable.ic_work, Res.drawable.ic_heart)
+    Panel {
+        state.places.forEachIndexed { index, place ->
+            if (index > 0)
+                HorizontalDivider(
+                    Modifier.padding(horizontal = 16.dp),
+                    color = colors.outlineVariant,
+                )
+            val f = place.feed
+            val outdated = state.offline || f.stale(now)
+            val windows = f.windows(day)
+            val covered =
+                f.schedule?.let {
+                    dayStart(day) >= it.from && dayStart(day.plus(1, DateTimeUnit.DAY)) <= it.until
+                } == true
+            val label =
+                when {
+                    outdated -> w.stale
+                    windows.isEmpty() && !covered -> w.noSchedule
+                    windows.isEmpty() -> w.empty
+                    else -> windows.joinToString("\n") { w.window(it) }
+                }
+            Row(
+                Modifier.fillMaxWidth().clickable { select(index) }.padding(16.dp, 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(icons[index]),
+                    null,
+                    Modifier.size(22.dp),
+                    tint = if (selected == index) colors.primary else colors.onSurfaceVariant,
+                )
+                Text(w.place(index), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text(
+                    label,
+                    Modifier.widthIn(max = 160.dp),
+                    fontSize = 13.sp,
+                    color =
+                        if (!outdated && windows.isNotEmpty()) colors.primary
+                        else colors.onSurfaceVariant,
+                )
+                Chevron()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CalendarPage(w: Words, state: Household, now: Long, select: (Int) -> Unit) {
+    val first = tehranDate(now)
+    var day by remember(first) { mutableStateOf(first) }
+    Heading(w.week)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(7) { i ->
+            val date = first.plus(i, DateTimeUnit.DAY)
+            val tint = if (day == date) colors.background else colors.onBackground
+            Column(
+                Modifier.weight(1f)
+                    .background(
+                        if (day == date) colors.onBackground else Color.Transparent,
+                        RoundedCornerShape(16.dp),
+                    )
+                    .clickable { day = date }
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    w.weekday(date).take(if (w.language == Language.FA) 1 else 3),
+                    color = tint,
+                    fontSize = 12.sp,
+                )
+                Text(w.dayNumber(date), fontWeight = FontWeight.Bold, color = tint)
+                val marked =
+                    state.places.any { !it.feed.stale(now) && it.feed.windows(date).isNotEmpty() }
+                Text(
+                    if (marked && !state.offline) "•" else " ",
+                    color = if (day == date) tint else colors.primary,
+                )
+            }
+        }
+    }
+    Heading(w.weekday(day) + " · " + w.date(day))
+    Locations(w, state, day, now, -1, select)
+    Text("Asia/Tehran", color = colors.onSurfaceVariant, fontSize = 13.sp)
+}
