@@ -2,6 +2,7 @@ package io.github.sudosz.azarakhsh
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,6 +53,6 @@ internal object AlarmStore {
             Log.e(TAG, "Local reminder encryption failed; reminders were not persisted")
             return
         }
-        AndroidPrefs.get(context).edit().putString(AndroidPrefs.KEY_ALERTS, sealed).apply()
+        AndroidPrefs.get(context).edit { putString(AndroidPrefs.KEY_ALERTS, sealed) }
     }
 }

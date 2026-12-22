@@ -1,6 +1,7 @@
 package io.github.sudosz.azarakhsh
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -32,10 +33,10 @@ internal object BackgroundRefresh {
                     ExistingPeriodicWorkPolicy.UPDATE,
                     request,
                 )
-            prefs.edit().putBoolean(AndroidPrefs.KEY_WORK_ARMED, true).apply()
+            prefs.edit { putBoolean(AndroidPrefs.KEY_WORK_ARMED, true) }
         } else if (armed) {
             WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK)
-            prefs.edit().putBoolean(AndroidPrefs.KEY_WORK_ARMED, false).apply()
+            prefs.edit { putBoolean(AndroidPrefs.KEY_WORK_ARMED, false) }
         }
     }
 }

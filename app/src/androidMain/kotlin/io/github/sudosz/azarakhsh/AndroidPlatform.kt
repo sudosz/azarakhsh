@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 
 class AndroidPlatform(
     context: Context,
@@ -35,7 +36,7 @@ class AndroidPlatform(
 
     override fun save(value: String) {
         val sealed = checkNotNull(SecureStateStore.seal(value))
-        prefs.edit().putString(AndroidPrefs.KEY_STATE, sealed).apply()
+        prefs.edit { putString(AndroidPrefs.KEY_STATE, sealed) }
         BackgroundRefresh.setEnabled(appContext, connected(this))
         WearPublisher.publish(appContext, this)
     }
@@ -64,7 +65,7 @@ class AndroidPlatform(
                     Manifest.permission.POST_NOTIFICATIONS,
                 )
             if (launchNotificationPermission != null && (!asked || canAskAgain)) {
-                prefs.edit().putBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, true).apply()
+                prefs.edit { putBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, true) }
                 launchNotificationPermission.invoke()
             } else {
                 openNotificationSettings(host)
@@ -79,7 +80,7 @@ class AndroidPlatform(
     }
 
     fun onNotificationPermissionResult() {
-        prefs.edit().putBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, true).apply()
+        prefs.edit { putBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, true) }
     }
 
     private fun openNotificationSettings(host: Activity) {
