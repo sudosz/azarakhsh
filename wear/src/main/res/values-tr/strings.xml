@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azarakhsh</string>
+    <string name="wear_header">Azarakhsh</string>
+    <string name="wear_subtitle">Ev kesintileri</string>
+    <string name="wear_waiting">Bir ev bağlamak için telefonda Azarakhsh uygulamasını açın.</string>
+    <string name="wear_cleared">Telefondan temizlendi. Programı görmek için telefonda bir ev bağlayın.</string>
+    <string name="wear_stale">Güncel değil — telefonu kontrol edin</string>
+    <string name="wear_updated_just_now">Az önce güncellendi</string>
+    <string name="wear_updated_minutes">%1$d dk önce güncellendi</string>
+    <string name="wear_updated_hours">%1$d sa önce güncellendi</string>
+    <string name="wear_updated_days">%1$d gün önce güncellendi</string>
+</resources>

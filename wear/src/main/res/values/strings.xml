@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azarakhsh</string>
+    <string name="wear_header">Azarakhsh</string>
+    <string name="wear_subtitle">Home outages</string>
+    <string name="wear_waiting">Open Azarakhsh on your phone to connect a home.</string>
+    <string name="wear_cleared">Cleared from phone. Connect a home on your phone to see its schedule.</string>
+    <string name="wear_stale">Out of date — check your phone</string>
+    <string name="wear_updated_just_now">Updated just now</string>
+    <string name="wear_updated_minutes">Updated %1$d min ago</string>
+    <string name="wear_updated_hours">Updated %1$d h ago</string>
+    <string name="wear_updated_days">Updated %1$d d ago</string>
+</resources>

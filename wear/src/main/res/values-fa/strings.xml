@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">آذرخش</string>
+    <string name="wear_header">آذرخش</string>
+    <string name="wear_subtitle">خاموشی خانه</string>
+    <string name="wear_waiting">برای اتصال خانه، آذرخش را در گوشی باز کنید.</string>
+    <string name="wear_cleared">از گوشی پاک شد. برای دیدن برنامه، خانه‌ای را در گوشی متصل کنید.</string>
+    <string name="wear_stale">قدیمی است — گوشی را بررسی کنید</string>
+    <string name="wear_updated_just_now">همین حالا به‌روز شد</string>
+    <string name="wear_updated_minutes">%1$d دقیقه پیش به‌روز شد</string>
+    <string name="wear_updated_hours">%1$d ساعت پیش به‌روز شد</string>
+    <string name="wear_updated_days">%1$d روز پیش به‌روز شد</string>
+</resources>
