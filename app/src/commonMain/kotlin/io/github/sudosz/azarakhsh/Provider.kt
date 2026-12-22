@@ -3,6 +3,7 @@ package io.github.sudosz.azarakhsh
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,13 @@ private fun String.minute(): Int {
 
 private fun JsonObject.field(name: String) = getValue(name).jsonPrimitive.content
 
-private class ExpiredLogin : Exception()
+internal class LinkedBill(val id: String, val title: String?)
+
+internal val billPattern = Regex("[0-9]{13}")
+
+private const val API = "https://uiapi.saapa.ir/api"
+
+internal class ExpiredLogin : Exception()
 
 // The community clients document a user-initiated SMS flow. Never follow a redirect with account
 // data.
@@ -42,17 +49,24 @@ internal class Provider(private val client: HttpClient) {
         account: Account? = null,
     ): JsonObject {
         val response =
-            client.post("https://uiapi.saapa.ir/api/$path") {
+            client.post("$API/$path") {
                 contentType(ContentType.Application.Json)
                 accept(ContentType.Application.Json)
                 if (account != null) bearerAuth(account.token)
                 setBody(payload.toString())
             }
+        return checked(response)
+    }
+
+    private suspend fun checked(response: HttpResponse): JsonObject {
         if (response.status.value in setOf(401, 403)) throw ExpiredLogin()
         require(response.status.isSuccess())
         val result = Json.parseToJsonElement(response.bodyAsText()).jsonObject
         require(result.field("status").toInt() in setOf(1, 200))
-        require(result["error"]?.jsonPrimitive?.contentOrNull in setOf(null, "false", ""))
+        when (val error = result["error"]) {
+            is JsonArray -> require(error.isEmpty())
+            else -> require(error?.jsonPrimitive?.contentOrNull in setOf(null, "false", ""))
+        }
         return result
     }
 
@@ -61,9 +75,8 @@ internal class Provider(private val client: HttpClient) {
         send("otp/sendCode", buildJsonObject { put("mobile", phone) })
     }
 
-    suspend fun verify(phone: String, code: String, bill: String): Account {
+    suspend fun verify(phone: String, code: String): String {
         require(phone.matches(Regex("09[0-9]{9}")) && code.matches(Regex("[0-9]{4,8}")))
-        require(bill.matches(Regex("[0-9]{13}")))
         val result =
             send(
                 "otp/verifyCode",
@@ -77,9 +90,42 @@ internal class Provider(private val client: HttpClient) {
         require(
             token.isString &&
                 token.content.isNotBlank() &&
-                token.content.none { it.isWhitespace() },
+                token.content.none { it.isWhitespace() || it.isISOControl() },
         )
-        return Account(token.content, bill)
+        return token.content
+    }
+
+    suspend fun linkedBills(token: String): List<LinkedBill> {
+        val response =
+            client.get("$API/ebills/GetBills") {
+                accept(ContentType.Application.Json)
+                bearerAuth(token)
+            }
+        val data = checked(response).getValue("data").jsonObject
+        return data
+            .getValue("bill_data")
+            .jsonArray
+            .mapNotNull { item ->
+                val bill = item as? JsonObject ?: return@mapNotNull null
+                val raw =
+                    (bill["bill_identifier"] as? JsonPrimitive)?.contentOrNull
+                        ?: return@mapNotNull null
+                val id = digits(raw.trim())
+                if (!billPattern.matches(id)) return@mapNotNull null
+                val title =
+                    (bill["bill_title"] as? JsonPrimitive)
+                        ?.takeIf { it.isString }
+                        ?.contentOrNull
+                        ?.filterNot {
+                            it.isISOControl() ||
+                                it.category == CharCategory.FORMAT && it != '\u200c'
+                        }
+                        ?.trim()
+                        ?.take(60)
+                        ?.ifBlank { null }
+                LinkedBill(id, title)
+            }
+            .distinctBy { it.id }
     }
 
     suspend fun fetch(account: Account, now: Long): Update =

@@ -176,6 +176,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                     platform.canConnect,
                                     reconnect,
                                     { reconnect = false },
+                                    selected?.account,
                                     { set(state.simulate(nowMs())) },
                                     { connected ->
                                         val home =
@@ -217,7 +218,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                         }
                                     2 -> Reminders(words, platform, state, place, now, ::set)
                                     3 ->
-                                        Settings(words, state, ::set) {
+                                        Settings(words, state, ::set, { reconnect = true }) {
                                             set(state.reset())
                                             tab = 0
                                             place = 0

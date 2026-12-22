@@ -139,6 +139,54 @@ internal class Words(val language: Language) {
     val bill
         get() = choose("شناسهٔ قبض ۱۳ رقمی", "13-digit bill ID", "13 haneli fatura no.")
 
+    val verifyCode
+        get() = choose("تأیید کد", "Verify code", "Kodu doğrula")
+
+    val pickBill
+        get() = choose("انتخاب قبض", "Choose a bill", "Fatura seç")
+
+    val myBills
+        get() = choose("قبض‌های من", "My bills", "Faturalarım")
+
+    val manualBill
+        get() = choose("وارد کردن شناسهٔ قبض", "Enter a bill ID", "Fatura numarası gir")
+
+    val noBills
+        get() =
+            choose(
+                "قبضی برای این شماره پیدا نشد.",
+                "No bills linked to this number.",
+                "Bu numaraya bağlı fatura yok.",
+            )
+
+    val billsUnavailable
+        get() =
+            choose(
+                "فهرست قبض‌ها دریافت نشد. شناسه را وارد کنید یا دوباره تلاش کنید.",
+                "Couldn’t load your bills. Enter an ID or retry.",
+                "Faturalar yüklenemedi. Numarayı girin veya tekrar deneyin.",
+            )
+
+    val retry
+        get() = choose("تلاش دوباره", "Retry", "Tekrar dene")
+
+    val loadingBills
+        get() = choose("در حال دریافت قبض‌ها…", "Loading your bills…", "Faturalar yükleniyor…")
+
+    val useBill
+        get() = choose("نمایش برنامهٔ این قبض", "Show schedule", "Programı göster")
+
+    val currentBill
+        get() = choose("قبض فعلی", "Current bill", "Geçerli fatura")
+
+    val billHint
+        get() =
+            choose(
+                "قبضی را که می‌خواهید برایش یادآوری بگیرید انتخاب کنید.",
+                "Choose the home you want reminders for.",
+                "Hatırlatıcı almak istediğiniz evi seçin.",
+            )
+
     val refresh
         get() = choose("به‌روزرسانی", "Refresh", "Yenile")
 
@@ -183,11 +231,11 @@ internal class Words(val language: Language) {
                     "Couldn’t verify the code. Check the SMS and your connection.",
                     "Kod doğrulanamadı. SMS’i ve bağlantınızı kontrol edin.",
                 )
-            Connection.Stage.SCHEDULE ->
+            Connection.Stage.BILL ->
                 choose(
-                    "شماره تأیید شد، اما برنامهٔ خاموشی دریافت نشد. دوباره به‌روزرسانی کنید.",
-                    "Number verified. Couldn’t load the schedule. Tap Refresh to try again.",
-                    "Numara doğrulandı. Program alınamadı. Tekrar denemek için Yenile’ye dokunun.",
+                    "برنامهٔ خاموشی دریافت نشد. قبض را بررسی کنید و دوباره تلاش کنید.",
+                    "Couldn’t load the schedule. Check your bill and try again.",
+                    "Program alınamadı. Faturanızı kontrol edip tekrar deneyin.",
                 )
         }
 

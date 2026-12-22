@@ -29,9 +29,11 @@ class ConnectionTest {
             .use { client ->
                 val flow = Connection(Provider(client))
                 flow.request(phone)
-                assertNull(flow.connect("123456", bill))
-                assertEquals(Connection.Stage.SCHEDULE, flow.stage)
-                val home = assertNotNull(flow.connect("", bill))
+                flow.verify("123456")
+                assertEquals(Connection.Stage.BILL, flow.stage)
+                assertNull(flow.connect(bill))
+                assertEquals(Connection.Stage.BILL, flow.stage)
+                val home = assertNotNull(flow.connect(bill))
                 assertEquals(SyncStatus.FRESH, home.feed.status)
                 assertEquals(bill, home.account?.bill)
                 assertEquals(paths[2], paths[3])
@@ -54,7 +56,9 @@ class ConnectionTest {
                 val flow = Connection(Provider(client))
                 flow.request(phone)
                 assertEquals(Connection.Stage.CODE, flow.stage)
-                assertNull(flow.connect("123456", bill))
+                flow.verify("123456")
+                assertEquals(Connection.Stage.BILL, flow.stage)
+                assertNull(flow.connect(bill))
                 assertEquals(Connection.Stage.PHONE, flow.stage)
             }
     }

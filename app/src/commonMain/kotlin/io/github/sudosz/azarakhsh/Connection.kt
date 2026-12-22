@@ -1,20 +1,20 @@
 package io.github.sudosz.azarakhsh
 
 /** Kept only while the sign-in screen is open. Never persist a partially connected home. */
-internal class Connection(private val service: Provider) {
+internal class Connection(private val service: Provider, existing: Account? = null) {
     enum class Stage {
         PHONE,
         CODE,
-        SCHEDULE,
+        BILL,
     }
 
     private var mobile: String? = null
-    private var verified: Account? = null
+    private var verified: String? = existing?.token
 
     val stage: Stage
         get() =
             when {
-                verified != null -> Stage.SCHEDULE
+                verified != null -> Stage.BILL
                 mobile != null -> Stage.CODE
                 else -> Stage.PHONE
             }
@@ -30,13 +30,22 @@ internal class Connection(private val service: Provider) {
         mobile = phone
     }
 
-    suspend fun connect(code: String, bill: String): Place? {
-        val account =
-            verified
-                ?: service.verify(checkNotNull(mobile), code, bill).also {
-                    verified = it
-                    mobile = null
-                }
+    suspend fun verify(code: String) {
+        verified = service.verify(checkNotNull(mobile), code)
+        mobile = null
+    }
+
+    suspend fun linkedBills() =
+        try {
+            service.linkedBills(checkNotNull(verified))
+        } catch (expired: ExpiredLogin) {
+            reset()
+            throw expired
+        }
+
+    suspend fun connect(bill: String): Place? {
+        require(billPattern.matches(bill))
+        val account = Account(checkNotNull(verified), bill)
         val feed = reconcile(Feed(), service.fetch(account, nowMs()))
         if (feed.status == SyncStatus.EXPIRED) reset()
         if (feed.status != SyncStatus.FRESH) return null

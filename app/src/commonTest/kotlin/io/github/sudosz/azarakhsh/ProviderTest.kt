@@ -88,7 +88,7 @@ class ProviderTest {
                 val api = Provider(client)
                 val phone = "09" + "0".repeat(9)
                 api.sendCode(phone)
-                val account = api.verify(phone, "123456", "0".repeat(13))
+                val account = Account(api.verify(phone, "123456"), "0".repeat(13))
                 assertIs<Update.Snapshot>(api.fetch(account, now))
             }
         assertEquals(3, seen.size)

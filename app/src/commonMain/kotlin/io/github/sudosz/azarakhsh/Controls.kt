@@ -46,37 +46,60 @@ internal fun SignIn(
     available: Boolean,
     reconnect: Boolean,
     cancel: () -> Unit,
+    existing: Account?,
     demo: () -> Unit,
     connect: (Place) -> Unit,
 ) {
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var bill by remember { mutableStateOf("") }
-    var stage by remember { mutableStateOf(Connection.Stage.PHONE) }
+
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
+    var expired by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
-    val latestConnect by rememberUpdatedState(connect)
     if (!available) {
         Heading(w.app)
         Text(w.demoWarning)
         Button(demo, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(w.demo) }
         return
     }
-    val flow = remember { Connection(provider) }
-    Heading(w.connect)
-    Text(w.intro)
+    val flow = remember { Connection(provider, existing) }
+    var stage by remember { mutableStateOf(flow.stage) }
+    val latestConnect by rememberUpdatedState(connect)
+    Heading(
+        when (stage) {
+            Connection.Stage.PHONE -> w.connect
+            Connection.Stage.CODE -> w.verifyCode
+            Connection.Stage.BILL -> w.pickBill
+        },
+    )
     when (stage) {
         Connection.Stage.PHONE -> {
+            Text(w.intro)
             Field(w.phone, phone, 11, !busy) { phone = it }
             Text(w.notice, color = colors.onSurfaceVariant, fontSize = 13.sp)
         }
         Connection.Stage.CODE -> {
             Field(w.code, code, 8, !busy, secret = true) { code = it }
-            Field(w.bill, bill, 13, !busy) { bill = it }
         }
-        Connection.Stage.SCHEDULE -> Unit
+        Connection.Stage.BILL ->
+            BillPicker(
+                w,
+                flow,
+                existing?.bill,
+                bill,
+                !busy,
+                onExpired = {
+                    stage = flow.stage
+                    bill = ""
+                    expired = true
+                },
+            ) {
+                bill = it
+                error = false
+            }
     }
     if (stage != Connection.Stage.PHONE) {
         TextButton(
@@ -92,24 +115,32 @@ internal fun SignIn(
             Text(w.change)
         }
     }
-    if (error) Text(w.connectionError(stage), color = colors.error)
+    if (expired) Text(w.expired, color = colors.error)
+    else if (error) Text(w.connectionError(stage), color = colors.error)
     val valid =
         when (stage) {
             Connection.Stage.PHONE -> phone.length == 11 && phone.startsWith("09")
-            Connection.Stage.CODE -> code.length in 4..8 && bill.length == 13
-            Connection.Stage.SCHEDULE -> true
+            Connection.Stage.CODE -> code.length in 4..8
+            Connection.Stage.BILL -> billPattern.matches(bill)
         }
     Button(
         onClick = {
+            expired = false
             busy = true
             error = false
             scope.launch {
                 try {
-                    if (stage == Connection.Stage.PHONE) {
-                        flow.request(phone)
-                    } else {
-                        val home = flow.connect(code, bill)
-                        if (home == null) error = true else latestConnect(home)
+                    when (stage) {
+                        Connection.Stage.PHONE -> flow.request(phone)
+                        Connection.Stage.CODE -> flow.verify(code)
+                        Connection.Stage.BILL -> {
+                            val home = flow.connect(bill)
+                            when {
+                                home != null -> latestConnect(home)
+                                flow.stage == Connection.Stage.PHONE -> expired = true
+                                else -> error = true
+                            }
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -118,6 +149,7 @@ internal fun SignIn(
                 } finally {
                     stage = flow.stage
                     if (stage != Connection.Stage.CODE) code = ""
+                    if (stage == Connection.Stage.PHONE) bill = ""
                     busy = false
                 }
             }
@@ -130,8 +162,8 @@ internal fun SignIn(
             Text(
                 when (stage) {
                     Connection.Stage.PHONE -> w.send
-                    Connection.Stage.CODE -> w.connect
-                    Connection.Stage.SCHEDULE -> w.refresh
+                    Connection.Stage.CODE -> w.verifyCode
+                    Connection.Stage.BILL -> w.useBill
                 },
             )
     }
@@ -230,12 +262,23 @@ internal fun Reminders(
 }
 
 @Composable
-internal fun Settings(w: Words, state: Household, update: (Household) -> Unit, clear: () -> Unit) {
+internal fun Settings(
+    w: Words,
+    state: Household,
+    update: (Household) -> Unit,
+    chooseBill: () -> Unit,
+    clear: () -> Unit,
+) {
     var confirm by remember { mutableStateOf(false) }
     Heading(w.settings)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(w.languageTitle, Modifier.weight(1f))
         LanguageMenu(w) { update(state.copy(language = it)) }
+    }
+    if (!state.demo && state.places.firstOrNull()?.account != null) {
+        OutlinedButton(chooseBill, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(w.myBills)
+        }
     }
     Panel {
         Toggle(w.light, state.light) { update(state.copy(light = it)) }
