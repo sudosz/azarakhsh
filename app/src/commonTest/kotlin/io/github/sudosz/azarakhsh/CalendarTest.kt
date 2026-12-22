@@ -1,9 +1,9 @@
 package io.github.sudosz.azarakhsh
 
-import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.datetime.LocalDate
 
 class CalendarTest {
     @Test
@@ -61,12 +61,13 @@ class CalendarTest {
     fun dayStartReturnsTehranMidnightAndRoundTripsThroughTehranDate() {
         assertEquals(1_783_715_400_000L, dayStart(LocalDate(2026, 7, 11)))
 
-        val dates = listOf(
-            LocalDate(2026, 3, 21),
-            LocalDate(2026, 7, 11),
-            LocalDate(2026, 12, 22),
-            LocalDate(2027, 3, 21),
-        )
+        val dates =
+            listOf(
+                LocalDate(2026, 3, 21),
+                LocalDate(2026, 7, 11),
+                LocalDate(2026, 12, 22),
+                LocalDate(2027, 3, 21),
+            )
         for (date in dates) {
             val start = dayStart(date)
             assertEquals(date, tehranDate(start))

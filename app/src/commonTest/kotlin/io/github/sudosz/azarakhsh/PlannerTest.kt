@@ -1,12 +1,12 @@
 package io.github.sudosz.azarakhsh
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class PlannerTest {
     private val july11 = dayStart(LocalDate(2026, 7, 11))
@@ -80,11 +80,12 @@ class PlannerTest {
 
     @Test
     fun planCrossesMidnightInTehran() {
-        val outage = Outage(
-            "night",
-            july12 + 15 * MINUTE,
-            july12 + 2 * HOUR + 15 * MINUTE,
-        )
+        val outage =
+            Outage(
+                "night",
+                july12 + 15 * MINUTE,
+                july12 + 2 * HOUR + 15 * MINUTE,
+            )
         val schedule = Schedule(1, july11, july11, july13, listOf(outage))
         val now = july12 - 30 * MINUTE // 23:30 on 11 July in Tehran
 
@@ -117,12 +118,13 @@ class PlannerTest {
     @Test
     fun planSkipsInvalidCoverageWindowsAndOutOfCoverageOutages() {
         val valid = Outage("ok", july11 + HOUR, july11 + 2 * HOUR)
-        val invalid = listOf(
-            Outage("zero", july11 + 3 * HOUR, july11 + 3 * HOUR),
-            Outage("reversed", july11 + 4 * HOUR, july11 + 3 * HOUR),
-            Outage("before", july11 - HOUR, july11 + HOUR),
-            Outage("after", july11 + 23 * HOUR, july11 + day + HOUR),
-        )
+        val invalid =
+            listOf(
+                Outage("zero", july11 + 3 * HOUR, july11 + 3 * HOUR),
+                Outage("reversed", july11 + 4 * HOUR, july11 + 3 * HOUR),
+                Outage("before", july11 - HOUR, july11 + HOUR),
+                Outage("after", july11 + 23 * HOUR, july11 + day + HOUR),
+            )
         val schedule = Schedule(1, july11, july11, july11 + day, listOf(valid) + invalid)
         val reminders = plan(Feed(schedule, SyncStatus.FRESH), july11, setOf(15))
         assertEquals(listOf("ok"), reminders.map { it.outage.id })
@@ -143,10 +145,11 @@ class PlannerTest {
         assertEquals(2, reminders.size)
         assertEquals(2, reminders.map { it.id }.toSet().size)
 
-        val revised = Feed(
-            schedule.copy(revision = 2, checkedAt = july11 + HOUR),
-            SyncStatus.FRESH,
-        )
+        val revised =
+            Feed(
+                schedule.copy(revision = 2, checkedAt = july11 + HOUR),
+                SyncStatus.FRESH,
+            )
         assertEquals(
             plan(feed, july11, setOf(15)).map { it.id },
             plan(revised, july11, setOf(15)).map { it.id },
@@ -189,17 +192,27 @@ class PlannerTest {
         val invalidInitial = Schedule(1, july11, july11 + day, july11, emptyList())
         assertEquals(Feed(), reconcile(Feed(), Update.Snapshot(invalidInitial)))
 
-        val invalidWindows = listOf(
-            first.copy(revision = 6, from = july11 + day, until = july11),
-            first.copy(revision = 6, from = july11, until = july11),
-            first.copy(revision = 6, outages = listOf(Outage("x", july11 + HOUR, july11 + HOUR))),
-            first.copy(revision = 6, outages = listOf(Outage("x", july11 + 2 * HOUR, july11 + HOUR))),
-            first.copy(revision = 6, outages = listOf(Outage("x", july11 - MINUTE, july11 + HOUR))),
-            first.copy(
-                revision = 6,
-                outages = listOf(Outage("x", july11 + 23 * HOUR, july11 + day + MINUTE)),
-            ),
-        )
+        val invalidWindows =
+            listOf(
+                first.copy(revision = 6, from = july11 + day, until = july11),
+                first.copy(revision = 6, from = july11, until = july11),
+                first.copy(
+                    revision = 6,
+                    outages = listOf(Outage("x", july11 + HOUR, july11 + HOUR)),
+                ),
+                first.copy(
+                    revision = 6,
+                    outages = listOf(Outage("x", july11 + 2 * HOUR, july11 + HOUR)),
+                ),
+                first.copy(
+                    revision = 6,
+                    outages = listOf(Outage("x", july11 - MINUTE, july11 + HOUR)),
+                ),
+                first.copy(
+                    revision = 6,
+                    outages = listOf(Outage("x", july11 + 23 * HOUR, july11 + day + MINUTE)),
+                ),
+            )
         for (bad in invalidWindows) {
             assertEquals(feed, reconcile(feed, Update.Snapshot(bad, complete = true)))
             assertEquals(feed, reconcile(feed, Update.Snapshot(bad, complete = false)))
@@ -233,27 +246,30 @@ class PlannerTest {
 
     @Test
     fun completeSnapshotWithRegressingEndPreservesOutagesOutsideItsCoverage() {
-        val cached = Schedule(
-            1,
-            july11,
-            july11,
-            july11 + 3 * day,
-            listOf(
-                Outage("a", july11, july12),
-                Outage("b", july12 + 12 * HOUR, july13),
-                Outage("straddle", july11 + 12 * HOUR, july12 + 6 * HOUR),
-                Outage("c", july13 + 12 * HOUR, july11 + 3 * day),
-            ),
-        )
-        val incoming = Schedule(
-            2,
-            july11 + HOUR,
-            july12,
-            july13 + 12 * HOUR,
-            listOf(Outage("d", july12 + 6 * HOUR, july12 + 8 * HOUR)),
-        )
+        val cached =
+            Schedule(
+                1,
+                july11,
+                july11,
+                july11 + 3 * day,
+                listOf(
+                    Outage("a", july11, july12),
+                    Outage("b", july12 + 12 * HOUR, july13),
+                    Outage("straddle", july11 + 12 * HOUR, july12 + 6 * HOUR),
+                    Outage("c", july13 + 12 * HOUR, july11 + 3 * day),
+                ),
+            )
+        val incoming =
+            Schedule(
+                2,
+                july11 + HOUR,
+                july12,
+                july13 + 12 * HOUR,
+                listOf(Outage("d", july12 + 6 * HOUR, july12 + 8 * HOUR)),
+            )
 
-        val result = reconcile(Feed(cached, SyncStatus.FRESH), Update.Snapshot(incoming, complete = true))
+        val result =
+            reconcile(Feed(cached, SyncStatus.FRESH), Update.Snapshot(incoming, complete = true))
 
         val merged = result.schedule!!
         assertEquals(SyncStatus.FRESH, result.status)
@@ -271,7 +287,8 @@ class PlannerTest {
         val cached = Schedule(1, july11, july12, july13, listOf(oldOutage))
         val incoming = Schedule(2, july11 + HOUR, july11, july11 + 3 * day, listOf(newOutage))
 
-        val result = reconcile(Feed(cached, SyncStatus.FRESH), Update.Snapshot(incoming, complete = true))
+        val result =
+            reconcile(Feed(cached, SyncStatus.FRESH), Update.Snapshot(incoming, complete = true))
 
         assertEquals(Feed(incoming, SyncStatus.FRESH), result)
     }
@@ -285,7 +302,8 @@ class PlannerTest {
         val cached = Schedule(1, july11, july11, july12, listOf(a, bOld))
         val incoming = Schedule(2, july11 + 10 * MINUTE, july12, july13, listOf(bNew, c))
 
-        val result = reconcile(Feed(cached, SyncStatus.FRESH), Update.Snapshot(incoming, complete = false))
+        val result =
+            reconcile(Feed(cached, SyncStatus.FRESH), Update.Snapshot(incoming, complete = false))
 
         val merged = result.schedule!!
         assertEquals(SyncStatus.FRESH, result.status)
@@ -296,10 +314,11 @@ class PlannerTest {
         assertEquals(listOf(a, bNew, c), merged.outages)
 
         val emptyPartial = Schedule(2, july11 + 10 * MINUTE, july11, july12, emptyList())
-        val unchanged = reconcile(
-            Feed(cached, SyncStatus.FRESH),
-            Update.Snapshot(emptyPartial, complete = false),
-        )
+        val unchanged =
+            reconcile(
+                Feed(cached, SyncStatus.FRESH),
+                Update.Snapshot(emptyPartial, complete = false),
+            )
         assertEquals(listOf(a, bOld), unchanged.schedule!!.outages)
         assertEquals(july11 + 10 * MINUTE, unchanged.schedule!!.checkedAt)
     }
@@ -326,7 +345,8 @@ class PlannerTest {
 
         // A changed window arrives with the next revision; old alerts disappear.
         val newOutage = Outage("home", july11 + 15 * HOUR, july11 + 17 * HOUR)
-        val changed = Schedule(8, july11 + 11 * HOUR + 20 * MINUTE, july11, july12, listOf(newOutage))
+        val changed =
+            Schedule(8, july11 + 11 * HOUR + 20 * MINUTE, july11, july12, listOf(newOutage))
         feed = reconcile(feed, Update.Snapshot(changed))
 
         val newPlan = plan(feed, now, setOf(30, 5))
@@ -348,12 +368,13 @@ class PlannerTest {
         val feed = Feed(Schedule(3, 20, 10, 30, listOf(Outage("o", 12, 18))), SyncStatus.STALE)
         assertEquals(feed, Json.decodeFromString<Feed>(Json.encodeToString(feed)))
 
-        val updates: List<Update> = listOf(
-            Update.Snapshot(feed.schedule!!, complete = false),
-            Update.Failed,
-            Update.Expired,
-            Update.Revoked,
-        )
+        val updates: List<Update> =
+            listOf(
+                Update.Snapshot(feed.schedule!!, complete = false),
+                Update.Failed,
+                Update.Expired,
+                Update.Revoked,
+            )
         for (update in updates) {
             assertEquals(update, Json.decodeFromString<Update>(Json.encodeToString(update)))
         }

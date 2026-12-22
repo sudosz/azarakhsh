@@ -10,55 +10,78 @@ import kotlinx.serialization.Serializable
 private val TEHRAN = TimeZone.of("Asia/Tehran")
 
 /** A date in the Solar Hijri (Jalali) calendar: [month] 1..12, [day] 1..31. */
-@Serializable
-data class JalaliDate(val year: Int, val month: Int, val day: Int)
+@Serializable data class JalaliDate(val year: Int, val month: Int, val day: Int)
 
-/** Returns the calendar date in Asia/Tehran for [epochMillis], regardless of the device time zone. */
+/**
+ * Returns the calendar date in Asia/Tehran for [epochMillis], regardless of the device time zone.
+ */
 fun tehranDate(epochMillis: Long): LocalDate =
     Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TEHRAN).date
 
 /**
- * Returns the first instant of [date] in Asia/Tehran as Unix milliseconds.
- * On a daylight-saving gap this is the first valid instant of the day.
+ * Returns the first instant of [date] in Asia/Tehran as Unix milliseconds. On a daylight-saving gap
+ * this is the first valid instant of the day.
  */
-fun dayStart(date: LocalDate): Long =
-    date.atStartOfDayIn(TEHRAN).toEpochMilliseconds()
+fun dayStart(date: LocalDate): Long = date.atStartOfDayIn(TEHRAN).toEpochMilliseconds()
 
 /**
  * Converts a Gregorian [LocalDate] to a Jalali date using Borkowski's algorithm.
  *
- * Supported Jalali years are -61..3177 (Gregorian 560-03-20 through 3799-03-19).
- * Dates outside that range throw [IllegalArgumentException].
+ * Supported Jalali years are -61..3177 (Gregorian 560-03-20 through 3799-03-19). Dates outside that
+ * range throw [IllegalArgumentException].
  */
 fun jalali(date: LocalDate): JalaliDate {
-    val jdn = gregorianToJdn(date.year.toLong(), date.monthNumber.toLong(), date.dayOfMonth.toLong())
+    val jdn =
+        gregorianToJdn(date.year.toLong(), date.monthNumber.toLong(), date.dayOfMonth.toLong())
     return jdnToJalali(jdn)
 }
 
 // Borkowski's 33-year break table for the Persian calendar, in Jalali years.
-private val JALALI_BREAKS = longArrayOf(
-    -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210,
-    1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178,
-)
+private val JALALI_BREAKS =
+    longArrayOf(
+        -61,
+        9,
+        38,
+        199,
+        426,
+        686,
+        756,
+        818,
+        1111,
+        1181,
+        1210,
+        1635,
+        2060,
+        2097,
+        2192,
+        2262,
+        2324,
+        2394,
+        2456,
+        3178,
+    )
 private const val MIN_JALALI_YEAR = -61L
 private const val MAX_JALALI_YEAR = 3177L
 
 private val FIRST_JALALI_JDN = jdnOfJalali(MIN_JALALI_YEAR, 1L, 1L)
-private val LAST_JALALI_JDN = jdnOfJalali(
-    MAX_JALALI_YEAR,
-    12L,
-    jalaliMonthLength(MAX_JALALI_YEAR, 12L),
-)
+private val LAST_JALALI_JDN =
+    jdnOfJalali(
+        MAX_JALALI_YEAR,
+        12L,
+        jalaliMonthLength(MAX_JALALI_YEAR, 12L),
+    )
 
 private data class JalCal(val leap: Long, val gy: Long, val march: Long)
 
 /**
- * Returns the number of years since the last Jalali leap year (0 means the year is leap),
- * the Gregorian year of Farvardin 1, and the March day of Farvardin 1.
+ * Returns the number of years since the last Jalali leap year (0 means the year is leap), the
+ * Gregorian year of Farvardin 1, and the March day of Farvardin 1.
  */
 private fun jalCal(jy: Long): JalCal {
     if (jy < MIN_JALALI_YEAR || jy > MAX_JALALI_YEAR) {
-        throw IllegalArgumentException("Jalali year $jy is outside $MIN_JALALI_YEAR..$MAX_JALALI_YEAR")
+        throw IllegalArgumentException(
+            "Jalali year $jy is outside $MIN_JALALI_YEAR..$MAX_JALALI_YEAR",
+        )
     }
     val gy = jy + 621
     var leapJ = -14L
@@ -85,22 +108,22 @@ private fun jalCal(jy: Long): JalCal {
     return JalCal(leap = leap, gy = gy, march = march)
 }
 
-private fun jalaliMonthLength(jy: Long, jm: Long): Long = when {
-    jm <= 6 -> 31L
-    jm <= 11 -> 30L
-    jalCal(jy).leap == 0L -> 30L
-    else -> 29L
-}
+private fun jalaliMonthLength(jy: Long, jm: Long): Long =
+    when {
+        jm <= 6 -> 31L
+        jm <= 11 -> 30L
+        jalCal(jy).leap == 0L -> 30L
+        else -> 29L
+    }
 
 private fun jdnOfJalali(jy: Long, jm: Long, jd: Long): Long {
     val cal = jalCal(jy)
-    return gregorianToJdn(cal.gy, 3L, cal.march) +
-        (jm - 1L) * 31L - (jm / 7L) * (jm - 7L) + jd - 1L
+    return gregorianToJdn(cal.gy, 3L, cal.march) + (jm - 1L) * 31L - (jm / 7L) * (jm - 7L) + jd - 1L
 }
 
 private fun gregorianToJdn(gy: Long, gm: Long, gd: Long): Long {
-    var d = ((gy + (gm - 8) / 6 + 100100) * 1461) / 4 +
-        (153 * ((gm + 9) % 12) + 2) / 5 + gd - 34840408
+    var d =
+        ((gy + (gm - 8) / 6 + 100100) * 1461) / 4 + (153 * ((gm + 9) % 12) + 2) / 5 + gd - 34840408
     d = d - (((gy + 100100 + (gm - 8) / 6) / 100) * 3) / 4 + 752
     return d
 }
