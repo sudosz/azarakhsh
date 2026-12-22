@@ -61,7 +61,7 @@ final class KeychainStateStore: NSObject, IosStateStore {
         KeychainStore.load()
     }
 
-    func save(value: String) -> Bool {
+    func save(value_ value: String) -> Bool {
         guard KeychainStore.save(value) else { return false }
         DispatchQueue.main.async { WatchSync.shared.push() }
         return true
