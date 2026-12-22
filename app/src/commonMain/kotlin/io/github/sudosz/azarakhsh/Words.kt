@@ -161,12 +161,34 @@ internal class Words(val language: Language) {
                 "Güncellenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
             )
 
-    val signError
+    fun connectionError(stage: Connection.Stage) =
+        when (stage) {
+            Connection.Stage.PHONE ->
+                choose(
+                    "درخواست کد انجام نشد. شماره و اتصال اینترنت را بررسی کنید.",
+                    "Couldn’t start sign-in. Check your number and connection.",
+                    "Giriş başlatılamadı. Numaranızı ve bağlantınızı kontrol edin.",
+                )
+            Connection.Stage.CODE ->
+                choose(
+                    "کد تأیید نشد. کد پیامک و اتصال اینترنت را بررسی کنید.",
+                    "Couldn’t verify the code. Check the SMS and your connection.",
+                    "Kod doğrulanamadı. SMS’i ve bağlantınızı kontrol edin.",
+                )
+            Connection.Stage.SCHEDULE ->
+                choose(
+                    "شماره تأیید شد، اما برنامهٔ خاموشی دریافت نشد. دوباره به‌روزرسانی کنید.",
+                    "Number verified. Couldn’t load the schedule. Tap Refresh to try again.",
+                    "Numara doğrulandı. Program alınamadı. Tekrar denemek için Yenile’ye dokunun.",
+                )
+        }
+
+    val browserError
         get() =
             choose(
-                "ورود انجام نشد. اطلاعات و اتصال را بررسی کنید.",
-                "Couldn’t connect. Check your details and connection.",
-                "Bağlanılamadı. Bilgilerinizi ve bağlantınızı kontrol edin.",
+                "سایت برق من باز نشد.",
+                "Couldn’t open the Barghe Man website.",
+                "Barghe Man sitesi açılamadı.",
             )
 
     val expired

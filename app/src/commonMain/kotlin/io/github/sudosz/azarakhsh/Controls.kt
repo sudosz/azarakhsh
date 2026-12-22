@@ -30,6 +30,7 @@ private fun Field(
     label: String,
     value: String,
     length: Int,
+    enabled: Boolean,
     secret: Boolean = false,
     change: (String) -> Unit,
 ) {
@@ -38,6 +39,7 @@ private fun Field(
         { change(digits(it).filter { c -> c in '0'..'9' }.take(length)) },
         Modifier.fillMaxWidth(),
         label = { Text(label) },
+        enabled = enabled,
         singleLine = true,
         keyboardOptions =
             KeyboardOptions(
@@ -61,7 +63,7 @@ internal fun SignIn(
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var bill by remember { mutableStateOf("") }
-    var sent by remember { mutableStateOf(false) }
+    var stage by remember { mutableStateOf(Connection.Stage.PHONE) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -73,49 +75,60 @@ internal fun SignIn(
         Button(demo, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(w.demo) }
         return
     }
+    val flow = remember { Connection(provider) }
     Heading(w.connect)
     Text(w.intro)
-    if (sent) {
-        Field(w.code, code, 8, true) { code = it }
-        Field(w.bill, bill, 13) { bill = it }
+    when (stage) {
+        Connection.Stage.PHONE -> {
+            Field(w.phone, phone, 11, !busy) { phone = it }
+            Text(w.notice, color = colors.onSurfaceVariant, fontSize = 13.sp)
+        }
+        Connection.Stage.CODE -> {
+            Field(w.code, code, 8, !busy, secret = true) { code = it }
+            Field(w.bill, bill, 13, !busy) { bill = it }
+        }
+        Connection.Stage.SCHEDULE -> Unit
+    }
+    if (stage != Connection.Stage.PHONE) {
         TextButton(
             {
-                sent = false
+                flow.reset()
+                stage = flow.stage
                 code = ""
+                bill = ""
                 error = false
             },
             enabled = !busy,
         ) {
             Text(w.change)
         }
-    } else {
-        Field(w.phone, phone, 11) { phone = it }
-        Text(w.notice, color = colors.onSurfaceVariant, fontSize = 13.sp)
     }
-    if (error) Text(w.signError, color = colors.error)
+    if (error) Text(w.connectionError(stage), color = colors.error)
     val valid =
-        if (sent) code.length in 4..8 && bill.length == 13
-        else phone.length == 11 && phone.startsWith("09")
+        when (stage) {
+            Connection.Stage.PHONE -> phone.length == 11 && phone.startsWith("09")
+            Connection.Stage.CODE -> code.length in 4..8 && bill.length == 13
+            Connection.Stage.SCHEDULE -> true
+        }
     Button(
         onClick = {
             busy = true
             error = false
             scope.launch {
                 try {
-                    if (!sent) {
-                        provider.sendCode(phone)
-                        sent = true
+                    if (stage == Connection.Stage.PHONE) {
+                        flow.request(phone)
                     } else {
-                        val account = provider.verify(phone, code, bill)
-                        val feed = reconcile(Feed(), provider.fetch(account, nowMs()))
-                        if (feed.status == SyncStatus.FRESH) connect(Place(feed, account = account))
-                        else error = true
+                        val home = flow.connect(code, bill)
+                        if (home == null) error = true else connect(home)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     error = true
                 } finally {
+                    stage = flow.stage
+                    if (stage != Connection.Stage.CODE) code = ""
                     busy = false
                 }
             }
@@ -124,7 +137,14 @@ internal fun SignIn(
         enabled = valid && !busy,
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp))
-        else Text(if (sent) w.connect else w.send)
+        else
+            Text(
+                when (stage) {
+                    Connection.Stage.PHONE -> w.send
+                    Connection.Stage.CODE -> w.connect
+                    Connection.Stage.SCHEDULE -> w.refresh
+                },
+            )
     }
     OutlinedButton(
         if (reconnect) cancel else demo,
@@ -133,12 +153,15 @@ internal fun SignIn(
     ) {
         Text(if (reconnect) w.cancel else w.demo)
     }
+    var browserError by remember { mutableStateOf(false) }
     TextButton({
-        runCatching { browser.openUri("https://bargheman.com/profile/blackout/my-blackouts") }
-            .onFailure { error = true }
+        browserError =
+            runCatching { browser.openUri("https://bargheman.com/profile/blackout/my-blackouts") }
+                .isFailure
     }) {
         Text(w.open)
     }
+    if (browserError) Text(w.browserError, color = colors.error)
 }
 
 @Composable
