@@ -127,6 +127,17 @@ fun connected(platform: Platform) =
 
 fun pending(platform: Platform, now: Long) = load(platform).alerts(now)
 
+// Android can batch an alarm past its trigger time. Only recover undelivered alerts
+// still in the current plan, for less than the shortest selectable lead time.
+internal fun Household.dueAlerts(queued: List<Alert>, now: Long): List<Alert> {
+    val since = now - 5 * 60_000L + 1
+    val due = queued.filter { it.at in since until now }
+    if (due.isEmpty()) return emptyList()
+    return alerts(since).filter { alert ->
+        due.any { it.id == alert.id && it.at == alert.at }
+    }
+}
+
 fun refresh(platform: Platform) = platform.schedule(pending(platform, nowMs()))
 
 private val syncing = Mutex()

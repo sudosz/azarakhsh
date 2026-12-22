@@ -21,6 +21,10 @@ internal object AlarmScheduler {
         val now = System.currentTimeMillis()
         val upcoming = alerts.filter { it.at >= now }.distinctBy { it.id }
         if (previous.isEmpty() && upcoming.isEmpty()) return
+        val due =
+            if (previous.any { it.at < now })
+                load(AndroidPlatform(appContext)).dueAlerts(previous, now)
+            else emptyList()
 
         previous.forEach { cancelAlarm(appContext, alarmManager, it) }
         upcoming.forEach { alert ->
@@ -34,6 +38,8 @@ internal object AlarmScheduler {
             setAlarm(alarmManager, alert.at, pendingIntent)
         }
         AlarmStore.save(appContext, upcoming)
+        // Consume under the same lock as deliver() so a queued broadcast cannot post twice.
+        due.forEach { Notifications.postReminder(appContext, it) }
     }
 
     @Synchronized
