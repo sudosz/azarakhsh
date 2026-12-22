@@ -1,0 +1,97 @@
+name: Android Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/commonMain/**'
+      - 'app/src/androidMain/**'
+      - 'app/src/androidPreview/**'
+      - 'wear/**'
+      - '**/*.gradle.kts'
+      - 'scripts/test_android_preview.py'
+      - '.github/workflows/preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Verify Offline Reminder
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build Preview APKs
+        run: ./gradlew :app:assemblePreview :wear:assemblePreview --no-daemon
+
+      - name: Verify Isolated Preview
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          phone="app/build/outputs/apk/preview/app-preview.apk"
+          watch="wear/build/outputs/apk/preview/wear-preview.apk"
+          for apk in "$phone" "$watch"; do
+            "$sdk/apksigner" verify --print-certs "$apk" > "$apk.cert"
+            "$sdk/aapt" dump badging "$apk" > "$apk.manifest"
+            grep -F "package: name='io.github.sudosz.azarakhsh.preview'" "$apk.manifest"
+          done
+          cmp "$phone.cert" "$watch.cert"
+          if grep -F "android.permission.INTERNET" "$phone.manifest"; then
+            echo "The offline preview must not have internet access."
+            exit 1
+          fi
+
+      - name: Enable Emulator Acceleration
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+
+      - name: Test Offline Delivery
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 scripts/test_android_preview.py
+
+      - name: Save Emulator Failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator-failure
+          path: emulator.png
+          if-no-files-found: ignore
+
+      - name: Collect Phone and Watch Builds
+        run: |
+          mkdir preview
+          cp app/build/outputs/apk/preview/app-preview.apk preview/Azarakhsh-Phone.apk
+          cp wear/build/outputs/apk/preview/wear-preview.apk preview/Azarakhsh-Wear.apk
+          cd preview
+          sha256sum -- *.apk > SHA256SUMS
+
+      - name: Upload Android Preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Azarakhsh-Android-Preview
+          path: preview/
+          if-no-files-found: error
+          retention-days: 30
