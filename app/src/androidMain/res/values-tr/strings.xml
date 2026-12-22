@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azarakhsh</string>
+    <string name="notification_channel_reminders">Kesinti hatırlatıcıları</string>
+    <string name="notification_channel_reminders_description">Planlı elektrik kesintisinden önce uyarılar</string>
+</resources>

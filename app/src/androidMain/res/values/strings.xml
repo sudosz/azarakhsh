@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azarakhsh</string>
+    <string name="notification_channel_reminders">Outage reminders</string>
+    <string name="notification_channel_reminders_description">Warnings before a planned power outage</string>
+</resources>

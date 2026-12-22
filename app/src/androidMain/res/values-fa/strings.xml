@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">آذرخش</string>
+    <string name="notification_channel_reminders">یادآوری‌های خاموشی</string>
+    <string name="notification_channel_reminders_description">هشدار پیش از خاموشی برنامه‌ریزی‌شده</string>
+</resources>

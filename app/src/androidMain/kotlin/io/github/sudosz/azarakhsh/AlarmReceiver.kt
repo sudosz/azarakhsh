@@ -1,0 +1,15 @@
+package io.github.sudosz.azarakhsh
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_ID) ?: return
+        val at = intent.getLongExtra(AlarmScheduler.EXTRA_AT, Long.MIN_VALUE)
+        val alert = AlarmScheduler.deliver(appContext, id, at) ?: return
+        Notifications.postReminder(appContext, alert)
+    }
+}

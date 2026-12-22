@@ -1,0 +1,98 @@
+package io.github.sudosz.azarakhsh
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+
+class AndroidPlatform(
+    context: Context,
+    private val activity: Activity? = null,
+    private val launchNotificationPermission: (() -> Unit)? = null,
+) : Platform {
+    private val appContext = context.applicationContext
+    private val prefs = AndroidPrefs.get(appContext)
+
+    override val canConnect: Boolean
+        get() = true
+
+    override val approximate: Boolean
+        get() =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !(appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+                    .canScheduleExactAlarms()
+
+    override fun read(): String? =
+        prefs.getString(AndroidPrefs.KEY_STATE, null)?.let {
+            checkNotNull(SecureStateStore.unseal(it))
+        }
+
+    override fun save(value: String) {
+        val sealed = checkNotNull(SecureStateStore.seal(value))
+        prefs.edit().putString(AndroidPrefs.KEY_STATE, sealed).apply()
+        BackgroundRefresh.setEnabled(appContext, connected(this))
+        WearPublisher.publish(appContext, this)
+    }
+
+    override fun schedule(alerts: List<Alert>) {
+        AlarmScheduler.schedule(appContext, alerts)
+    }
+
+    override fun enabled(): Boolean = Notifications.enabled(appContext)
+
+    override fun requestNotifications() {
+        if (enabled()) return
+        val host = activity ?: return
+
+        val needsRuntimePermission =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+
+        if (needsRuntimePermission) {
+            val asked = prefs.getBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, false)
+            val canAskAgain =
+                host.shouldShowRequestPermissionRationale(
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+            if (launchNotificationPermission != null && (!asked || canAskAgain)) {
+                prefs.edit().putBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, true).apply()
+                launchNotificationPermission.invoke()
+            } else {
+                openNotificationSettings(host)
+            }
+        } else {
+            openNotificationSettings(host)
+        }
+    }
+
+    override fun test(title: String, body: String) {
+        Notifications.postTest(appContext, title, body)
+    }
+
+    fun onNotificationPermissionResult() {
+        prefs.edit().putBoolean(AndroidPrefs.KEY_NOTIFICATION_ASKED, true).apply()
+    }
+
+    private fun openNotificationSettings(host: Activity) {
+        val intent =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, appContext.packageName)
+            } else {
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", appContext.packageName, null),
+                )
+            }
+        runCatching { host.startActivity(intent) }
+    }
+}

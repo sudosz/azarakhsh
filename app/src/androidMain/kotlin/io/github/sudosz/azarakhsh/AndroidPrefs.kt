@@ -1,0 +1,16 @@
+package io.github.sudosz.azarakhsh
+
+import android.content.Context
+import android.content.SharedPreferences
+
+internal object AndroidPrefs {
+    private const val FILE = "azarakhsh_android"
+
+    const val KEY_STATE = "state_sealed"
+    const val KEY_ALERTS = "alerts_sealed"
+    const val KEY_NOTIFICATION_ASKED = "notification_asked"
+    const val KEY_WORK_ARMED = "refresh_armed"
+
+    fun get(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+}
