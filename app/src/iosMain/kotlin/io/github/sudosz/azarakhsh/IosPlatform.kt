@@ -66,9 +66,9 @@ object IosPlatform : Platform {
         for (alert in alerts.take(60)) {
             val seconds = ((alert.at - now).coerceAtLeast(1_000L)) / 1000.0
             val content = UNMutableNotificationContent()
-            content.title = alert.title
-            content.body = alert.body
-            content.sound = UNNotificationSound.defaultSound
+            content.setTitle(alert.title)
+            content.setBody(alert.body)
+            content.setSound(UNNotificationSound.defaultSound)
             val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds, false)
             val request = UNNotificationRequest.requestWithIdentifier(alert.id, content, trigger)
             center.addNotificationRequest(request, null)
@@ -81,7 +81,7 @@ object IosPlatform : Platform {
 
     fun checkAuthorization() {
         center.getNotificationSettingsWithCompletionHandler { settings ->
-            val status = settings.authorizationStatus
+            val status = settings?.authorizationStatus
             authorized.value =
                 status == UNAuthorizationStatusAuthorized ||
                     status == UNAuthorizationStatusProvisional ||
@@ -105,16 +105,16 @@ object IosPlatform : Platform {
 
     override fun test(title: String, body: String) {
         center.getNotificationSettingsWithCompletionHandler { settings ->
-            val status = settings.authorizationStatus
+            val status = settings?.authorizationStatus
             val allowed =
                 status == UNAuthorizationStatusAuthorized ||
                     status == UNAuthorizationStatusProvisional ||
                     status == UNAuthorizationStatusEphemeral
             if (!allowed) return@getNotificationSettingsWithCompletionHandler
             val content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.sound = UNNotificationSound.defaultSound
+            content.setTitle(title)
+            content.setBody(body)
+            content.setSound(UNNotificationSound.defaultSound)
             val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(1.0, false)
             val request = UNNotificationRequest.requestWithIdentifier(TEST_ID, content, trigger)
             center.addNotificationRequest(request, null)
