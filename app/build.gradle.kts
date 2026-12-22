@@ -2,11 +2,11 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("multiplatform") version "2.1.21"
-    kotlin("plugin.serialization") version "2.1.21"
-    id("com.android.application") version "8.9.2"
-    id("org.jetbrains.compose") version "1.8.2"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.1.21"
+    kotlin("multiplatform")
+    kotlin("plugin.serialization")
+    id("com.android.application")
+    id("org.jetbrains.compose")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 kotlin {
@@ -42,6 +42,7 @@ kotlin {
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.core:core-ktx:1.15.0")
             implementation("androidx.work:work-runtime-ktx:2.10.1")
+            implementation("com.google.android.gms:play-services-wearable:19.0.0")
         }
         findByName("iosMain")?.dependencies { implementation("io.ktor:ktor-client-darwin:3.1.3") }
         val desktopMain by getting {
@@ -65,6 +66,7 @@ android {
         versionName = "0.1.0"
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -76,6 +78,10 @@ android {
         }
     }
     packaging.resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1")
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
 compose.resources {
