@@ -88,7 +88,9 @@ internal class Provider(private val client: HttpClient) {
             val id = row.field("outage_number").toLong()
             Outage("$match-$id", midnight + start * 60000L, midnight + (if (end < start) end + 1440 else end) * 60000L)
         }
-        Update.Snapshot(Schedule(now, now, dayStart(day), dayStart(day.plus(6, DateTimeUnit.DAY)), windows))
+        val until = dayStart(dates.last().plus(1, DateTimeUnit.DAY))
+        val coveredEnd = maxOf(until, windows.maxOfOrNull { it.end } ?: until)
+        Update.Snapshot(Schedule(now, now, dayStart(day), coveredEnd, windows.distinct()))
     } catch (e: CancellationException) {
         throw e
     } catch (_: ExpiredLogin) {

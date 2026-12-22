@@ -39,4 +39,37 @@ class ProviderTest {
     @Test fun expiredLoginIsNotAnEmptySchedule() = runTest {
         assertEquals(Update.Expired, service("", HttpStatusCode.Unauthorized).fetch(Account("sample","0".repeat(13)), now))
     }
+
+    @Test fun signingInSendsTheSessionOnlyWithTheScheduleRequest() = runTest {
+        val seen = mutableListOf<String>()
+        HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            seen += path
+            assertTrue(request.url.parameters.isEmpty())
+            val authorization = request.headers["Authorization"]
+            if (path.startsWith("/api/otp/")) assertNull(authorization)
+            when (path) {
+                "/api/otp/sendCode" -> respond("""{"status":200}""")
+                "/api/otp/verifyCode" -> respond("""{"status":200,"data":{"Token":"sample"}}""")
+                "/api/ebills/PlannedBlackoutsReport" -> {
+                    assertEquals("Bearer sample", authorization)
+                    respond("""{"status":200,"data":[]}""")
+                }
+                else -> fail("Unexpected request")
+            }
+        }).use { client ->
+            val api = Provider(client)
+            val phone = "09" + "0".repeat(9)
+            api.sendCode(phone)
+            val account = api.verify(phone, "123456", "0".repeat(13))
+            assertIs<Update.Snapshot>(api.fetch(account, now))
+        }
+        assertEquals(3, seen.size)
+    }
+
+    @Test fun lastNightOfCoverageCanCrossMidnight() = runTest {
+        val response = """{"status":200,"data":[{"outage_number":7,"outage_date":"1405/04/28","outage_start_time":"23:30","outage_stop_time":"01:00","is_planned":true}]}"""
+        val result = service(response).fetch(Account("sample", "0".repeat(13)), now)
+        assertEquals(2, plan(reconcile(Feed(), result), now, setOf(5, 30)).size)
+    }
 }
