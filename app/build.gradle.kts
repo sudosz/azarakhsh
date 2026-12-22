@@ -40,6 +40,8 @@ kotlin {
         androidMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.1.3")
             implementation("androidx.activity:activity-compose:1.10.1")
+            // Wear Data Layer brings in an older Fragment incompatible with Activity Result.
+            implementation("androidx.fragment:fragment:1.8.8")
             implementation("androidx.core:core-ktx:1.15.0")
             implementation("androidx.work:work-runtime-ktx:2.10.1")
             implementation("com.google.android.gms:play-services-wearable:19.0.0")
