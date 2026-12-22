@@ -212,7 +212,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                             place = it
                                             tab = 0
                                         }
-                                    2 -> Reminders(words, platform, state, place, ::set)
+                                    2 -> Reminders(words, platform, state, place, now, ::set)
                                     3 ->
                                         Settings(words, state, ::set) {
                                             set(state.reset())

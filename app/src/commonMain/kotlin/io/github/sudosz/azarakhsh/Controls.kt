@@ -67,61 +67,64 @@ internal fun SignIn(
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
     Languages(w, language)
+    if (!available) {
+        Heading(w.app)
+        Text(w.demoWarning)
+        Button(demo, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(w.demo) }
+        return
+    }
     Heading(w.connect)
     Text(w.intro)
-    if (available) {
-        if (sent) {
-            Field(w.code, code, 8, true) { code = it }
-            Field(w.bill, bill, 13) { bill = it }
-            TextButton(
-                {
-                    sent = false
-                    code = ""
-                    error = false
-                },
-                enabled = !busy,
-            ) {
-                Text(w.change)
-            }
-        } else {
-            Field(w.phone, phone, 11) { phone = it }
-            Text(w.notice, color = colors.onSurfaceVariant, fontSize = 13.sp)
-        }
-        if (error) Text(w.signError, color = colors.error)
-        val valid =
-            if (sent) code.length in 4..8 && bill.length == 13
-            else phone.length == 11 && phone.startsWith("09")
-        Button(
-            onClick = {
-                busy = true
+    if (sent) {
+        Field(w.code, code, 8, true) { code = it }
+        Field(w.bill, bill, 13) { bill = it }
+        TextButton(
+            {
+                sent = false
+                code = ""
                 error = false
-                scope.launch {
-                    try {
-                        if (!sent) {
-                            provider.sendCode(phone)
-                            sent = true
-                        } else {
-                            val account = provider.verify(phone, code, bill)
-                            val feed = reconcile(Feed(), provider.fetch(account, nowMs()))
-                            if (feed.status == SyncStatus.FRESH)
-                                connect(Place(feed, account = account))
-                            else error = true
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        error = true
-                    } finally {
-                        busy = false
-                    }
-                }
             },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-            enabled = valid && !busy,
+            enabled = !busy,
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp))
-            else Text(if (sent) w.connect else w.send)
+            Text(w.change)
         }
+    } else {
+        Field(w.phone, phone, 11) { phone = it }
+        Text(w.notice, color = colors.onSurfaceVariant, fontSize = 13.sp)
+    }
+    if (error) Text(w.signError, color = colors.error)
+    val valid =
+        if (sent) code.length in 4..8 && bill.length == 13
+        else phone.length == 11 && phone.startsWith("09")
+    Button(
+        onClick = {
+            busy = true
+            error = false
+            scope.launch {
+                try {
+                    if (!sent) {
+                        provider.sendCode(phone)
+                        sent = true
+                    } else {
+                        val account = provider.verify(phone, code, bill)
+                        val feed = reconcile(Feed(), provider.fetch(account, nowMs()))
+                        if (feed.status == SyncStatus.FRESH) connect(Place(feed, account = account))
+                        else error = true
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error = true
+                } finally {
+                    busy = false
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        enabled = valid && !busy,
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp))
+        else Text(if (sent) w.connect else w.send)
     }
     OutlinedButton(
         if (reconnect) cancel else demo,
@@ -163,10 +166,11 @@ internal fun Reminders(
     platform: Platform,
     state: Household,
     index: Int,
+    now: Long,
     update: (Household) -> Unit,
 ) {
     val place = state.places[index]
-    val next = place.feed.schedule?.outages?.filter { it.start > nowMs() }?.minByOrNull { it.start }
+    val next = place.feed.schedule?.outages?.filter { it.start > now }?.minByOrNull { it.start }
     Heading(w.reminderTitle.replace("{0}", w.place(index)))
     if (state.demo) Text(w.demoWarning, color = colors.primary)
     Text(w.prompt)
@@ -192,7 +196,7 @@ internal fun Reminders(
     }
     Panel {
         Toggle(w.reminders, state.notify) { on ->
-            update(state.copy(notify = on))
+            update(state.copy(notify = on, testAt = null))
             if (on && !platform.enabled()) platform.requestNotifications()
         }
     }
@@ -200,7 +204,16 @@ internal fun Reminders(
     if (!platform.enabled()) {
         OutlinedButton(platform::requestNotifications) { Text(w.enable) }
     } else {
-        Button({ platform.test(w.app, w.testBody) }) { Text(w.test) }
+        if (state.demo && state.notify) {
+            val pending = (state.testAt ?: 0L) > now
+            Button({
+                update(state.copy(testAt = if (pending) null else nowMs() + 60_000))
+            }) {
+                Text(if (pending) w.cancelTest else w.testLater)
+            }
+            if (pending) Text(w.testHint)
+        }
+        OutlinedButton({ platform.test(w.app, w.testBody) }) { Text(w.test) }
     }
 }
 

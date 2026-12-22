@@ -49,27 +49,30 @@ internal data class Household(
     val demo: Boolean = false,
     val offline: Boolean = false,
     val notify: Boolean = false,
+    val testAt: Long? = null,
 ) {
     fun reset() = Household(language, light)
 
     fun alerts(now: Long): List<Alert> {
         if (!notify) return emptyList()
         val words = Words(language)
-        return places
-            .flatMapIndexed { index, place ->
-                plan(place.feed, now, place.offsets).map { reminder ->
-                    val label = words.place(index)
-                    val prefix = if (demo) words.sample else words.next
-                    val note = if (place.feed.stale(now) || offline) words.stale else words.next
-                    Alert(
-                        "$index-${reminder.id}",
-                        reminder.at,
-                        "$prefix · $label",
-                        "$note · ${words.window(reminder.outage)}",
-                    )
-                }
+        val reminders = places.flatMapIndexed { index, place ->
+            plan(place.feed, now, place.offsets).map { reminder ->
+                val label = words.place(index)
+                val prefix = if (demo) words.sample else words.next
+                val note = if (place.feed.stale(now) || offline) words.stale else words.next
+                Alert(
+                    "$index-${reminder.id}",
+                    reminder.at,
+                    "$prefix · $label",
+                    "$note · ${words.window(reminder.outage)}",
+                )
             }
-            .sortedBy { it.at }
+        }
+        val test = testAt?.takeIf { demo && it >= now } ?: return reminders.sortedBy { it.at }
+        return (reminders + Alert("demo-test", test, words.sample, words.testBody)).sortedBy {
+            it.at
+        }
     }
 
     fun simulate(now: Long): Household {

@@ -177,6 +177,21 @@ internal class Words(val language: Language) {
                 "Yenilemek için tekrar giriş yapın.",
             )
 
+    val testLater
+        get() = choose("یادآوری آزمایشی در یک دقیقه", "Test in 1 minute", "1 dakika sonra dene")
+
+    val cancelTest
+        get() =
+            choose("لغو یادآوری آزمایشی", "Cancel test reminder", "Test hatırlatıcısını iptal et")
+
+    val testHint
+        get() =
+            choose(
+                "صفحه را قفل کنید. حدود یک دقیقه دیگر یک اعلان آزمایشی می‌فرستیم.",
+                "Lock the screen. Expect a test alert in about a minute.",
+                "Ekranı kilitleyin. Yaklaşık bir dakika içinde test bildirimi alacaksınız.",
+            )
+
     val test
         get() = choose("ارسال اعلان آزمایشی", "Send test notification", "Test bildirimi gönder")
 
