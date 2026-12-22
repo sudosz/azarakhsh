@@ -45,3 +45,63 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
+
+      - name: Prepare iPhone Simulator
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [(tuple(map(int, key.split("iOS-")[1].split("-"))), device["udid"])
+                    for key, group in devices.items() if ".iOS-" in key
+                    for device in group if device["name"].startswith("iPhone")]
+          print(max(phones)[1])
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Install and Launch App
+        run: |
+          set -euo pipefail
+          APP="apple/build/DerivedData/Build/Products/Debug-iphonesimulator/Azarakhsh.app"
+          test -d "$APP"
+          xcrun simctl install "$UDID" "$APP"
+          OUTPUT=$(xcrun simctl launch "$UDID" io.github.sudosz.azarakhsh)
+          echo "$OUTPUT"
+          PID=$(echo "$OUTPUT" | awk -F': ' '{print $NF}' | tr -d '[:space:]')
+          if ! [[ "$PID" =~ ^[0-9]+$ ]]; then
+            echo "Could not parse app PID from: $OUTPUT" >&2
+            exit 1
+          fi
+          sleep 10
+          if ! ps -p "$PID" > /dev/null 2>&1; then
+            echo "App process $PID exited after launch" >&2
+            xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'process == "Azarakhsh"' || true
+            exit 1
+          fi
+          echo "Azarakhsh is running with PID $PID"
+
+      - name: Capture Simulator Screenshot
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -n "${UDID:-}" ]; then
+            mkdir -p apple/build/artifacts
+            xcrun simctl io "$UDID" screenshot apple/build/artifacts/azarakhsh-simulator.png
+          fi
+
+      - name: Upload Simulator Screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apple-simulator-screenshot
+          path: apple/build/artifacts/azarakhsh-simulator.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Shut Down Simulator
+        if: always()
+        run: |
+          if [ -n "${UDID:-}" ]; then
+            xcrun simctl shutdown "$UDID" || true
+          fi
