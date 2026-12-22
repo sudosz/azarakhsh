@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (for example v1.0.0)
+        description: Release tag (for example v0.1.0)
         required: true
         type: string
   push:
@@ -65,8 +65,6 @@ jobs:
     environment: release
     permissions:
       contents: read
-    outputs:
-      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - name: Set Up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -85,25 +83,7 @@ jobs:
           name: android-unsigned
           path: dist
 
-      - name: Check Signing Configuration
-        id: config
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "### Android Signing Skipped"
-              echo "The release environment keystore secret is not configured; no APK will be attached."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Sign and Verify APK
-        id: sign
-        if: steps.config.outputs.configured == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -115,7 +95,7 @@ jobs:
             echo "::error title=Release Tag::Tag must match ^v[0-9A-Za-z._-]+$."
             exit 1
           fi
-          if [[ -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
             echo "::error title=Android Signing::Keystore secrets are incomplete."
             exit 1
           fi
@@ -127,22 +107,26 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$work/release.keystore"
 
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.android/sdk}}"
-          apksigner="$sdk/build-tools/35.0.0/apksigner"
+          tools="$sdk/build-tools/35.0.0"
+          apksigner="$tools/apksigner"
+          expected="f1ce1786d900036ca278b560bfc45f4daf52cf6328e6b92021a8afc32b5212aa"
           for module in app wear; do
             unsigned="dist/$module/build/outputs/apk/release/$module-release-unsigned.apk"
             output="dist/azarakhsh-${TAG}-$module-signed.apk"
+            "$tools/aapt" dump badging "$unsigned" > "$work/manifest"
+            grep -F "package: name='io.github.sudosz.azarakhsh' " "$work/manifest" | grep -F "versionName='${TAG#v}'"
+            "$tools/zipalign" -c -P 16 4 "$unsigned"
             "$apksigner" sign \
               --ks "$work/release.keystore" \
               --ks-key-alias "$ANDROID_KEY_ALIAS" \
               --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
               --key-pass env:ANDROID_KEY_PASSWORD \
               --out "$output" "$unsigned"
-            "$apksigner" verify --verbose --print-certs "$output"
+            "$apksigner" verify --verbose --print-certs "$output" > "$work/certs"
+            grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$work/certs"
           done
-          echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload Signed APK
-        if: steps.sign.outputs.signed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-signed
@@ -202,7 +186,6 @@ jobs:
           merge-multiple: true
 
       - name: Download Signed APK
-        if: needs.sign-android.outputs.signed == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-signed
