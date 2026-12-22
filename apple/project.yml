@@ -31,6 +31,8 @@ targets:
         PRODUCT_NAME: Azarakhsh
         PRODUCT_BUNDLE_IDENTIFIER: io.github.sudosz.azarakhsh
         INFOPLIST_FILE: Azarakhsh/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        "IPHONEOS_DEPLOYMENT_TARGET[sdk=iphonesimulator*]": "17.2"
         TARGETED_DEVICE_FAMILY: "1,2"
         FRAMEWORK_SEARCH_PATHS:
           - "$(inherited)"
