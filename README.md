@@ -10,6 +10,17 @@
 
 **Development preview.** Select **دیدن نمونهٔ آفلاین** or **Explore offline demo** to try fictional schedules without an account. Persian uses the Solar Hijri calendar. English and Turkish use Gregorian dates.
 
+## Test a reminder on Android
+
+Use the phone APK from the [offline preview releases](https://github.com/sudosz/azarakhsh/releases). The preview installs as **Azarakhsh Preview**. It has its own app ID, disables provider sign-in and omits the phone’s internet permission. Install the Wear APK only on a paired Wear OS watch.
+
+1. Choose **English** and **Explore offline demo**.
+2. Open **Reminders**, turn on the **Reminders** switch and allow notifications.
+3. Tap **Test in 1 minute**, go back to the home screen and lock the phone. Look for a sample alert. Android can delay delivery without exact alarm access.
+4. To cancel a pending test, tap **Cancel test reminder**. Use **Settings → Disconnect and delete data** to remove sample schedules and cancel the other reminders.
+
+Build the matching pair with `./gradlew :app:assemblePreview :wear:assemblePreview`. These test builds use a development signature. If a later preview uses a different signing certificate, uninstall the previous preview before installing the new pair. This clears preview data.
+
 ## Connecting a home
 
 The experimental adapter follows the SMS flow described by [B-Barq](https://github.com/hesCalledAJ/B-Barq). It requests a code for an Iranian mobile number, verifies the code and requests planned outages for one 13-digit electricity bill ID. The app sends requests directly to the service. There is no Azarakhsh account, proxy, analytics service or subscription.
