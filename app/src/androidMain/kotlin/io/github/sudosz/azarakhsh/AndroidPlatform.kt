@@ -21,7 +21,7 @@ class AndroidPlatform(
     private val prefs = AndroidPrefs.get(appContext)
 
     override val canConnect: Boolean
-        get() = true
+        get() = BuildConfig.BUILD_TYPE != "preview"
 
     override val approximate: Boolean
         get() =
