@@ -1,0 +1,63 @@
+name: Azarakhsh
+options:
+  bundleIdPrefix: io.github.sudosz
+  deploymentTarget:
+    iOS: "16.0"
+    watchOS: "9.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.0"
+targets:
+  Azarakhsh:
+    type: application
+    platform: iOS
+    sources:
+      - path: Azarakhsh
+        excludes:
+          - Info.plist
+    dependencies:
+      - target: AzarakhshWatch
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_NAME: Azarakhsh
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sudosz.azarakhsh
+        INFOPLIST_FILE: Azarakhsh/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../app/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "AzarakhshKit"
+    preBuildScripts:
+      - name: Build AzarakhshKit
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          cd "$SRCROOT/.."
+          ./gradlew :app:embedAndSignAppleFrameworkForXcode
+  AzarakhshWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: AzarakhshWatch
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: AzarakhshWatch
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sudosz.azarakhsh.watchkitapp
+        INFOPLIST_FILE: AzarakhshWatch/Info.plist
+        TARGETED_DEVICE_FAMILY: "4"
+        WATCHOS_DEPLOYMENT_TARGET: "9.0"
+        SKIP_INSTALL: "YES"
