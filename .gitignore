@@ -1,0 +1,27 @@
+.noop/
+RECOMMENDATIONS.md
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.env
+.env.*
+xcuserdata/
+DerivedData/
+*.apk
+*.aab
+*.ipa
+# Local planning notes and design canvas
+/*.md
+!/README.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/CHANGELOG.md
+/design/
