@@ -1,0 +1,48 @@
+name: Apple Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  apple-smoke:
+    name: Apple Smoke Build
+    runs-on: macos-15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Make Gradle Wrapper Executable
+        run: chmod +x ./gradlew
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: apple
+        run: xcodegen generate
+
+      - name: Build iOS Simulator Smoke
+        working-directory: apple
+        run: |
+          xcodebuild \
+            -project Azarakhsh.xcodeproj \
+            -scheme Azarakhsh \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build

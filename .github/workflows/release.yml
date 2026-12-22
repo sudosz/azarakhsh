@@ -1,0 +1,240 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v1.0.0)
+        required: true
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  android-unsigned:
+    name: Build Unsigned APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set Up Android SDK 35
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
+
+      - name: Build Unsigned Release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:desktopTest :app:assembleRelease :wear:assembleRelease --no-daemon --stacktrace
+
+      - name: Upload Unsigned APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: |
+            app/build/outputs/apk/release/*-unsigned.apk
+            wear/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-android:
+    name: Sign Android APK
+    needs: android-unsigned
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - name: Set Up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set Up Android SDK 35
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'build-tools;35.0.0 platform-tools'
+
+      - name: Download Unsigned APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: dist
+
+      - name: Check Signing Configuration
+        id: config
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Android Signing Skipped"
+              echo "The release environment keystore secret is not configured; no APK will be attached."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Sign and Verify APK
+        id: sign
+        if: steps.config.outputs.configured == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error title=Release Tag::Tag must match ^v[0-9A-Za-z._-]+$."
+            exit 1
+          fi
+          if [[ -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::error title=Android Signing::Keystore secrets are incomplete."
+            exit 1
+          fi
+
+          umask 077
+          work="$RUNNER_TEMP/azarakhsh-signing"
+          mkdir -p "$work" dist
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$work/release.keystore"
+
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.android/sdk}}"
+          apksigner="$sdk/build-tools/35.0.0/apksigner"
+          for module in app wear; do
+            unsigned="dist/$module/build/outputs/apk/release/$module-release-unsigned.apk"
+            output="dist/azarakhsh-${TAG}-$module-signed.apk"
+            "$apksigner" sign \
+              --ks "$work/release.keystore" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$output" "$unsigned"
+            "$apksigner" verify --verbose --print-certs "$output"
+          done
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Signed APK
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-signed
+          path: dist/azarakhsh-*-signed.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    name: Build Desktop Apps
+    uses: ./.github/workflows/desktop.yml
+
+  apple-smoke:
+    name: Build Apple Apps
+    uses: ./.github/workflows/apple.yml
+
+  draft-release:
+    name: Draft Release
+    needs:
+      - desktop
+      - apple-smoke
+      - sign-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate Release Tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error title=Release Tag::Tag must match ^v[0-9A-Za-z._-]+$."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            tagged="$(git rev-list -n 1 "refs/tags/$TAG")"
+            if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+              echo "::error title=Release Tag::Tag $TAG points to $tagged, not $GITHUB_SHA."
+              exit 1
+            fi
+          elif [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
+            echo "::error title=Release Tag::Tag $TAG does not exist in this checkout."
+            exit 1
+          fi
+
+      - name: Download Desktop Packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+
+      - name: Download Signed APK
+        if: needs.sign-android.outputs.signed == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-signed
+          path: dist
+
+      - name: Collect Source and Flatten Artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find dist -mindepth 2 -type f -print0 | while IFS= read -r -d '' file; do
+            mv "$file" "dist/$(basename "$file")"
+          done
+          find dist -mindepth 1 -type d -empty -delete
+          git archive --format=tar.gz --prefix="azarakhsh-${TAG#v}/" -o "dist/azarakhsh-${TAG}-source.tar.gz" HEAD
+
+      - name: Generate Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort | xargs -r sha256sum > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create Draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          args=(--draft --title "Azarakhsh ${TAG}" --generate-notes)
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            args+=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$TAG" dist/* "${args[@]}"

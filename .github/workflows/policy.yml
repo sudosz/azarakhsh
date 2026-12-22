@@ -1,0 +1,110 @@
+name: Commit Policy
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches:
+      - '**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: policy-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commit-policy:
+    name: Commit Policy
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Commit Messages
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          pattern='^(feat|fix|refactor|perf|test|docs|build|ci|chore|style|revert)\([a-z0-9][a-z0-9._/-]*\)!?: [^[:space:]].*$'
+
+          check_subject() {
+            local source="$1"
+            local message="$2"
+            local subject="${message%%$'\n'*}"
+            if [[ ! "$subject" =~ $pattern ]]; then
+              echo "::error title=Commit Policy::${source} must use a scoped Conventional Commit subject."
+              echo "Subject: ${subject}"
+              return 1
+            fi
+          }
+
+          commit_list="$RUNNER_TEMP/commits.txt"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            check_subject "PR title" "$PR_TITLE"
+            git rev-list --no-merges "$BASE_SHA..$HEAD_SHA" > "$commit_list"
+          elif [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            echo "$PUSH_SHA" > "$commit_list"
+          else
+            git rev-list --no-merges "$BEFORE_SHA..$PUSH_SHA" > "$commit_list"
+          fi
+          mapfile -t commits < "$commit_list"
+
+          # Only the subject line is checked; bodies and Co-authored-by trailers stay intact.
+          for sha in "${commits[@]}"; do
+            check_subject "Commit $sha" "$(git show -s --format=%B "$sha")"
+          done
+
+      - name: Check Tracked Files
+        run: |
+          set -euo pipefail
+          fail=0
+
+          while IFS= read -r file; do
+            case "$file" in
+              .noop/*|*.jks|*.keystore|*.p12|*.pfx|*.p8|*.pem|*.key|*.mobileprovision|*.provisionprofile|*.apk|*.aab|*.ipa|local.properties|.env|.env.*|google-services.json|id_rsa*|id_ed25519*)
+                echo "::error title=Tracked File Policy::Forbidden tracked file: $file"
+                fail=1
+                ;;
+            esac
+
+            if [[ "$file" != */* && "$file" == *.md ]]; then
+              case "$file" in
+                README.md|CONTRIBUTING.md|SECURITY.md|CHANGELOG.md) ;;
+                *)
+                  echo "::error title=Tracked File Policy::Local notes must not be tracked: $file"
+                  fail=1
+                  ;;
+              esac
+            fi
+
+            if [[ "$file" == design/* ]]; then
+              echo "::error title=Tracked File Policy::Local design files must not be tracked: $file"
+              fail=1
+            fi
+          done < <(git ls-files)
+
+          secret_pattern='-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}'
+          secret_status=0
+          matches=$(git grep -IlE -e "$secret_pattern" -- .) || secret_status=$?
+          if [[ "$secret_status" -eq 0 ]]; then
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              echo "::error title=Tracked Secret Policy::Possible secret material in tracked file: $file"
+              fail=1
+            done <<< "$matches"
+          elif [[ "$secret_status" -ne 1 ]]; then
+            echo "::error title=Tracked Secret Policy::Secret scan could not run."
+            exit 1
+          fi
+
+          exit "$fail"
