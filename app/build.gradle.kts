@@ -102,7 +102,12 @@ compose.desktop {
             description = "Household power outage planner"
             vendor = "sudosz"
             modules("java.prefs", "jdk.localedata", "jdk.crypto.ec")
-            linux { packageName = "azarakhsh" }
+            linux {
+                packageName = "azarakhsh"
+                iconFile.set(project.file("icons/azarakhsh.png"))
+            }
+            windows { iconFile.set(project.file("icons/azarakhsh.ico")) }
+            macOS { iconFile.set(project.file("icons/azarakhsh.icns")) }
         }
     }
 }
