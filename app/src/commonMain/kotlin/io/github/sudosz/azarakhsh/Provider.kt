@@ -1,0 +1,110 @@
+package io.github.sudosz.azarakhsh
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.datetime.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+@Serializable
+class Account(val token: String, val bill: String)
+
+internal fun digits(s: String) = s.map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+
+private fun LocalDate.providerDate(): String = jalali(this).run {
+    "$year/${month.toString().padStart(2, '0')}/${day.toString().padStart(2, '0')}"
+}
+
+private fun String.minute(): Int {
+    val fields = digits(trim()).split(':')
+    require(fields.size in 2..3 && (fields.size == 2 || fields[2] == "00"))
+    val hour = fields[0].toInt()
+    val minute = fields[1].toInt()
+    require(hour in 0..24 && minute in 0..59 && (hour != 24 || minute == 0))
+    return hour * 60 + minute
+}
+
+private fun JsonObject.field(name: String) = getValue(name).jsonPrimitive.content
+private class ExpiredLogin : Exception()
+
+// The community clients document a user-initiated SMS flow. Never follow a redirect with account data.
+internal class Provider(private val client: HttpClient) {
+    private suspend fun send(path: String, payload: JsonObject, account: Account? = null): JsonObject {
+        val response = client.post("https://uiapi.saapa.ir/api/$path") {
+            contentType(ContentType.Application.Json)
+            accept(ContentType.Application.Json)
+            if (account != null) bearerAuth(account.token)
+            setBody(payload.toString())
+        }
+        if (response.status.value in setOf(401, 403)) throw ExpiredLogin()
+        require(response.status.isSuccess())
+        val result = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        require(result.field("status").toInt() in setOf(1, 200))
+        require(result["error"]?.jsonPrimitive?.contentOrNull in setOf(null, "false", ""))
+        return result
+    }
+
+    suspend fun sendCode(phone: String) {
+        require(phone.matches(Regex("09[0-9]{9}")))
+        send("otp/sendCode", buildJsonObject { put("mobile", phone) })
+    }
+
+    suspend fun verify(phone: String, code: String, bill: String): Account {
+        require(phone.matches(Regex("09[0-9]{9}")) && code.matches(Regex("[0-9]{4,8}")))
+        require(bill.matches(Regex("[0-9]{13}")))
+        val result = send("otp/verifyCode", buildJsonObject {
+            put("mobile", phone)
+            put("code", code)
+            put("request_source", 5)
+        })
+        val token = result.getValue("data").jsonObject.getValue("Token").jsonPrimitive
+        require(token.isString && token.content.isNotBlank() && token.content.none { it.isWhitespace() })
+        return Account(token.content, bill)
+    }
+
+    suspend fun fetch(account: Account, now: Long): Update = try {
+        val day = tehranDate(now)
+        val dates = (0..5).map { day.plus(it, DateTimeUnit.DAY) }
+        val response = send("ebills/PlannedBlackoutsReport", buildJsonObject {
+            put("bill_id", account.bill)
+            put("from_date", day.providerDate())
+            put("to_date", dates.last().providerDate())
+        }, account)
+        require(response["partial"]?.jsonPrimitive?.boolean != true)
+        val rows = response.getValue("data").jsonArray
+        val windows = rows.mapNotNull { item ->
+            val row = item.jsonObject
+            if (!row.field("is_planned").toBooleanStrict()) return@mapNotNull null
+            val date = digits(row.field("outage_date")).split('/').map(String::toInt)
+            val match = dates.first { jalali(it).run { listOf(year, month, this.day) == date } }
+            val start = row.field("outage_start_time").minute()
+            val end = row.field("outage_stop_time").minute()
+            require(start < 1440 && start != end)
+            val midnight = dayStart(match)
+            val id = row.field("outage_number").toLong()
+            Outage("$match-$id", midnight + start * 60000L, midnight + (if (end < start) end + 1440 else end) * 60000L)
+        }
+        Update.Snapshot(Schedule(now, now, dayStart(day), dayStart(day.plus(6, DateTimeUnit.DAY)), windows))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: ExpiredLogin) {
+        Update.Expired
+    } catch (_: Exception) {
+        // An unavailable or malformed response cannot authorize removal of cached outages.
+        Update.Failed
+    }
+}
+
+internal val provider by lazy {
+    Provider(HttpClient {
+        followRedirects = false
+        install(HttpTimeout) {
+            requestTimeoutMillis = 20000
+            connectTimeoutMillis = 10000
+        }
+    })
+}

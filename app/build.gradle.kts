@@ -24,6 +24,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(compose.runtime)
+            implementation("io.ktor:ktor-client-core:3.1.3")
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.components.resources)
@@ -31,15 +32,22 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
         }
-        commonTest.dependencies { implementation(kotlin("test")) }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation("io.ktor:ktor-client-mock:3.1.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+        }
         androidMain.dependencies {
+            implementation("io.ktor:ktor-client-okhttp:3.1.3")
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.core:core-ktx:1.15.0")
             implementation("androidx.work:work-runtime-ktx:2.10.1")
         }
+        findByName("iosMain")?.dependencies { implementation("io.ktor:ktor-client-darwin:3.1.3") }
         val desktopMain by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)
+                implementation("io.ktor:ktor-client-okhttp:3.1.3")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
             }
         }
