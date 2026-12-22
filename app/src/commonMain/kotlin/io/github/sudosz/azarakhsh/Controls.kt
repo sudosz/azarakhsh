@@ -2,31 +2,19 @@ package io.github.sudosz.azarakhsh
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 @Composable
-private fun Languages(w: Words, change: (Language) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Language.entries.forEach { lang ->
-            FilterChip(
-                selected = w.language == lang,
-                onClick = { change(lang) },
-                label = { Text(lang.label) },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     length: Int,
@@ -38,7 +26,9 @@ private fun Field(
         value,
         { change(digits(it).filter { c -> c in '0'..'9' }.take(length)) },
         Modifier.fillMaxWidth(),
-        label = { Text(label) },
+        label = { Text(label, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily) },
+        shape = RoundedCornerShape(16.dp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
         enabled = enabled,
         singleLine = true,
         keyboardOptions =
@@ -56,7 +46,6 @@ internal fun SignIn(
     available: Boolean,
     reconnect: Boolean,
     cancel: () -> Unit,
-    language: (Language) -> Unit,
     demo: () -> Unit,
     connect: (Place) -> Unit,
 ) {
@@ -68,7 +57,7 @@ internal fun SignIn(
     var error by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
-    Languages(w, language)
+    val latestConnect by rememberUpdatedState(connect)
     if (!available) {
         Heading(w.app)
         Text(w.demoWarning)
@@ -120,7 +109,7 @@ internal fun SignIn(
                         flow.request(phone)
                     } else {
                         val home = flow.connect(code, bill)
-                        if (home == null) error = true else connect(home)
+                        if (home == null) error = true else latestConnect(home)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -244,8 +233,10 @@ internal fun Reminders(
 internal fun Settings(w: Words, state: Household, update: (Household) -> Unit, clear: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Heading(w.settings)
-    Text(w.languageTitle)
-    Languages(w) { update(state.copy(language = it)) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(w.languageTitle, Modifier.weight(1f))
+        LanguageMenu(w) { update(state.copy(language = it)) }
+    }
     Panel {
         Toggle(w.light, state.light) { update(state.copy(light = it)) }
         if (state.demo)

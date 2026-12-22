@@ -48,6 +48,7 @@ def main():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/{ACTIVITY}")
+    tap("فارسی")
     tap("English")
     tap("Explore offline demo")
     tap("Reminders")

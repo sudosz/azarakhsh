@@ -139,6 +139,10 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
             typography =
                 Typography(
                     bodyLarge = TextStyle(fontFamily = font, fontSize = 15.sp),
+                    bodyMedium = TextStyle(fontFamily = font, fontSize = 14.sp),
+                    bodySmall = TextStyle(fontFamily = font, fontSize = 12.sp),
+                    labelMedium = TextStyle(fontFamily = font, fontSize = 12.sp),
+                    labelSmall = TextStyle(fontFamily = font, fontSize = 11.sp),
                     labelLarge =
                         TextStyle(
                             fontFamily = font,
@@ -164,7 +168,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Header(words, now, state.demo)
+                            Header(words, now, state.demo, ready) { set(state.copy(language = it)) }
                             if (error) Text(words.invalid, color = colors.error)
                             if (!ready) {
                                 SignIn(
@@ -172,7 +176,6 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                     platform.canConnect,
                                     reconnect,
                                     { reconnect = false },
-                                    { set(state.copy(language = it)) },
                                     { set(state.simulate(nowMs())) },
                                     { connected ->
                                         val home =
@@ -231,7 +234,13 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
 }
 
 @Composable
-private fun Header(w: Words, now: Long, demo: Boolean) {
+private fun Header(
+    w: Words,
+    now: Long,
+    demo: Boolean,
+    ready: Boolean,
+    language: (Language) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -239,6 +248,10 @@ private fun Header(w: Words, now: Long, demo: Boolean) {
         Icon(painterResource(Res.drawable.bolt), null, Modifier.size(33.dp), tint = colors.primary)
         Spacer(Modifier.width(8.dp))
         Text(w.app, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        if (!ready) {
+            LanguageMenu(w, language)
+            return@Row
+        }
         if (demo)
             Text(
                 w.sample,
