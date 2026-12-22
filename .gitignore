@@ -25,3 +25,10 @@ DerivedData/
 !/SECURITY.md
 !/CHANGELOG.md
 /design/
+*.xcodeproj/
+*.xcworkspace/
+*.p8
+*.pem
+*.key
+*.pfx
+google-services.json
