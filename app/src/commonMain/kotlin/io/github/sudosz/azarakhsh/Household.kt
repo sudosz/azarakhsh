@@ -1,5 +1,7 @@
 package io.github.sudosz.azarakhsh
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.*
@@ -15,6 +17,7 @@ interface Platform {
     fun requestNotifications()
     fun test(title: String, body: String)
     val canConnect: Boolean get() = false
+    val notificationsSupported: Boolean get() = true
     val approximate: Boolean get() = false
 }
 
@@ -44,7 +47,7 @@ internal data class Household(
             plan(place.feed, now, place.offsets).map { reminder ->
                 val label = words.place(index)
                 val prefix = if (demo) words.sample else words.next
-                val note = if (place.feed.status != SyncStatus.FRESH || offline) words.stale else words.next
+                val note = if (place.feed.stale(now) || offline) words.stale else words.next
                 Alert("$index-${reminder.id}", reminder.at, "$prefix · $label",
                     "$note · ${words.window(reminder.outage)}")
             }
@@ -68,6 +71,9 @@ internal data class Household(
 }
 
 internal const val STALE_MS = 3 * 3600000L
+internal fun Feed.stale(now: Long) =
+    status != SyncStatus.FRESH || schedule == null || now - schedule.checkedAt >= STALE_MS || now >= schedule.until
+
 internal fun nowMs() = Clock.System.now().toEpochMilliseconds()
 internal fun load(platform: Platform): Household =
     platform.read()?.let { Json.decodeFromString<Household>(it) } ?: Household()
@@ -82,7 +88,10 @@ fun pending(platform: Platform, now: Long) = load(platform).alerts(now)
 fun refresh(platform: Platform) = platform.schedule(pending(platform, nowMs()))
 
 private val syncing = Mutex()
-suspend fun sync(platform: Platform) = syncWith(platform, provider)
+// Serialize the final read and write with foreground edits. Ktor suspends during network I/O.
+suspend fun sync(platform: Platform) = withContext(Dispatchers.Main.immediate) {
+    syncWith(platform, provider)
+}
 
 internal suspend fun syncWith(platform: Platform, service: Provider) = syncing.withLock {
     val initial = load(platform)
@@ -124,7 +133,7 @@ fun watchSummary(platform: Platform): String {
     val schedule = home.feed.schedule ?: return words.noSchedule
     val next = schedule.outages.filter { it.end > now }.minByOrNull { it.start }
     val prefix = if (state.demo) words.sample + " · " else ""
-    val stale = state.offline || home.feed.status != SyncStatus.FRESH || now - schedule.checkedAt > STALE_MS
+    val stale = state.offline || home.feed.stale(now)
     val window = next?.let { words.date(tehranDate(it.start)) + " " + words.window(it) }
     return prefix + (window ?: if (stale) words.noSchedule else words.empty) + "\n" +
         (if (stale) words.stale else words.checked) + " " + words.time(schedule.checkedAt)
