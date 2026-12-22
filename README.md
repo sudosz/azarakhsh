@@ -51,6 +51,8 @@ The connected build is experimental. Its SMS flow is based on the community proj
 
 The connected app requests one household’s schedule directly from the provider. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
 
+**Testing a connected phone build?** Compare the next date and time with Barghe Man for the same bill. Leave the app in the background with internet access. On Android, allow at least one hour for the first scheduled check. After a successful background update, **Settings → Last background sync** shows its time. Foreground refreshes can update **Last checked** without changing the background timestamp. An empty schedule alone cannot confirm that outage times are correct.
+
 | Platform | What runs today |
 | --- | --- |
 | Android 7+ | Public offline preview. The connected build uses Keystore-backed storage and requests hourly background work when online. Android decides when it runs. |
@@ -77,7 +79,7 @@ Build on each target OS with `./gradlew :app:packageReleaseDistributionForCurren
 
 On macOS, install Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run `cd apple && xcodegen generate && open Azarakhsh.xcodeproj`. Select the Azarakhsh scheme. Device builds need a signing team.
 
-The [Release workflow](.github/workflows/release.yml) creates a draft for review. For CI signing, the release environment uses `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without the keystore, the draft omits Android binaries. Sign the phone and watch with the same permanent identity. Keep keys and backups outside the repository.
+The [Release workflow](.github/workflows/release.yml) creates a draft for review. For CI signing, the release environment uses `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. The signing step checks the package ID, release version and certificate fingerprint on both APKs. Missing signing credentials stop the release. Keep keys and backups outside the repository.
 
 </details>
 
