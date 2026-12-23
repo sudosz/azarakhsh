@@ -1,13 +1,18 @@
 package io.github.sudosz.azarakhsh
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.*
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlin.test.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class ProviderTest {
     private val now = dayStart(LocalDate(2026, 7, 14))
@@ -93,6 +98,43 @@ class ProviderTest {
                 assertIs<Update.Snapshot>(api.fetch(account, now))
             }
         assertEquals(3, seen.size)
+    }
+
+    @Test
+    fun schedulePostSendsExactJsonAndHeaders() = runTest {
+        val bill = "0000000000001"
+        val token = "sample-token"
+        var body = ""
+        HttpClient(
+                MockEngine { request ->
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertEquals(
+                        "https://uiapi.saapa.ir/api/ebills/PlannedBlackoutsReport",
+                        request.url.toString(),
+                    )
+                    assertEquals(
+                        ContentType.Application.Json,
+                        request.body.contentType?.withoutParameters(),
+                    )
+                    assertEquals("application/json", request.headers[HttpHeaders.Accept])
+                    assertEquals("Bearer $token", request.headers[HttpHeaders.Authorization])
+                    body = request.body.toByteArray().decodeToString()
+                    respond("""{"status":200,"data":[]}""")
+                },
+            )
+            .use { client ->
+                val result = Provider(client).fetchDetailed(Account(token, bill), now)
+                assertNull(result.issue)
+                assertIs<Update.Snapshot>(result.update)
+            }
+        assertEquals(
+            buildJsonObject {
+                put("bill_id", bill)
+                put("from_date", "1405/04/23")
+                put("to_date", "1405/04/28")
+            },
+            Json.parseToJsonElement(body),
+        )
     }
 
     @Test
