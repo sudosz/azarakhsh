@@ -24,7 +24,10 @@ internal fun Field(
 ) {
     OutlinedTextField(
         value,
-        { change(digits(it).filter { c -> c in '0'..'9' }.take(length)) },
+        {
+            val normalized = digits(it).filter { c -> c in '0'..'9' }
+            if (normalized.length <= length) change(normalized)
+        },
         Modifier.fillMaxWidth(),
         label = { Text(label, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily) },
         shape = RoundedCornerShape(16.dp),
@@ -48,11 +51,11 @@ internal fun SignIn(
     cancel: () -> Unit,
     existing: Account?,
     demo: () -> Unit,
-    connect: (Place) -> Unit,
+    saved: List<Place>,
+    connect: (List<Place>) -> Unit,
 ) {
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    var bill by remember { mutableStateOf("") }
 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
@@ -67,7 +70,6 @@ internal fun SignIn(
     }
     val flow = remember { Connection(provider, existing) }
     var stage by remember { mutableStateOf(flow.stage) }
-    val latestConnect by rememberUpdatedState(connect)
     Heading(
         when (stage) {
             Connection.Stage.PHONE -> w.connect
@@ -88,18 +90,15 @@ internal fun SignIn(
             BillPicker(
                 w,
                 flow,
-                existing?.bill,
-                bill,
-                !busy,
-                onExpired = {
+                saved,
+                busy,
+                { busy = it },
+                {
                     stage = flow.stage
-                    bill = ""
                     expired = true
                 },
-            ) {
-                bill = it
-                error = false
-            }
+                connect,
+            )
     }
     if (stage != Connection.Stage.PHONE) {
         TextButton(
@@ -107,7 +106,6 @@ internal fun SignIn(
                 flow.reset()
                 stage = flow.stage
                 code = ""
-                bill = ""
                 error = false
             },
             enabled = !busy,
@@ -117,55 +115,49 @@ internal fun SignIn(
     }
     if (expired) Text(w.expired, color = colors.error)
     else if (error) Text(w.connectionError(stage), color = colors.error)
-    val valid =
-        when (stage) {
-            Connection.Stage.PHONE -> phone.length == 11 && phone.startsWith("09")
-            Connection.Stage.CODE -> code.length in 4..8
-            Connection.Stage.BILL -> billPattern.matches(bill)
-        }
-    Button(
-        onClick = {
-            expired = false
-            busy = true
-            error = false
-            scope.launch {
-                try {
-                    when (stage) {
-                        Connection.Stage.PHONE -> flow.request(phone)
-                        Connection.Stage.CODE -> flow.verify(code)
-                        Connection.Stage.BILL -> {
-                            val home = flow.connect(bill)
-                            when {
-                                home != null -> latestConnect(home)
-                                flow.stage == Connection.Stage.PHONE -> expired = true
-                                else -> error = true
-                            }
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    error = true
-                } finally {
-                    stage = flow.stage
-                    if (stage != Connection.Stage.CODE) code = ""
-                    if (stage == Connection.Stage.PHONE) bill = ""
-                    busy = false
-                }
+    if (stage != Connection.Stage.BILL) {
+        val valid =
+            when (stage) {
+                Connection.Stage.PHONE -> phone.length == 11 && phone.startsWith("09")
+                Connection.Stage.CODE -> code.length in 4..8
+                Connection.Stage.BILL -> false
             }
-        },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-        enabled = valid && !busy,
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp))
-        else
-            Text(
-                when (stage) {
-                    Connection.Stage.PHONE -> w.send
-                    Connection.Stage.CODE -> w.verifyCode
-                    Connection.Stage.BILL -> w.useBill
-                },
-            )
+        Button(
+            onClick = {
+                expired = false
+                busy = true
+                error = false
+                scope.launch {
+                    try {
+                        when (stage) {
+                            Connection.Stage.PHONE -> flow.request(phone)
+                            Connection.Stage.CODE -> flow.verify(code)
+                            Connection.Stage.BILL -> Unit
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        error = true
+                    } finally {
+                        stage = flow.stage
+                        if (stage != Connection.Stage.CODE) code = ""
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            enabled = valid && !busy,
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp))
+            else
+                Text(
+                    when (stage) {
+                        Connection.Stage.PHONE -> w.send
+                        Connection.Stage.CODE -> w.verifyCode
+                        Connection.Stage.BILL -> w.addBills
+                    },
+                )
+        }
     }
     OutlinedButton(
         if (reconnect) cancel else demo,
@@ -215,7 +207,7 @@ internal fun Reminders(
 ) {
     val place = state.places[index]
     val next = place.feed.schedule?.outages?.filter { it.start > now }?.minByOrNull { it.start }
-    Heading(w.reminderTitle.replace("{0}", w.place(index)))
+    Heading(w.reminderTitle.replace("{0}", place.label(w, index)))
     if (state.demo) Text(w.demoWarning, color = colors.primary)
     Text(w.prompt)
     Panel {
@@ -239,7 +231,10 @@ internal fun Reminders(
         return
     }
     Panel {
-        Toggle(w.reminders, state.notify) { on ->
+        Toggle(
+            if (state.places.size > 1 && !state.demo) w.allReminders else w.reminders,
+            state.notify,
+        ) { on ->
             update(state.copy(notify = on, testAt = null))
             if (on && !platform.enabled()) platform.requestNotifications()
         }
@@ -266,7 +261,8 @@ internal fun Settings(
     w: Words,
     state: Household,
     update: (Household) -> Unit,
-    chooseBill: () -> Unit,
+    chooseBill: (Int?) -> Unit,
+    reminders: (Int) -> Unit,
     clear: () -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
@@ -275,24 +271,11 @@ internal fun Settings(
         Text(w.languageTitle, Modifier.weight(1f))
         LanguageMenu(w) { update(state.copy(language = it)) }
     }
-    if (!state.demo && state.places.firstOrNull()?.account != null) {
-        OutlinedButton(chooseBill, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(w.myBills)
-        }
-    }
+    if (!state.demo) ManageHomes(w, state, update, chooseBill, reminders)
     Panel {
         Toggle(w.light, state.light) { update(state.copy(light = it)) }
         if (state.demo)
             Toggle(w.offline, state.offline, w.demoWarning) { update(state.copy(offline = it)) }
-    }
-    if (!state.demo) {
-        state.places.firstOrNull()?.lastBackgroundSync?.let { at ->
-            Text(
-                "${w.backgroundSync} · ${w.date(tehranDate(at))} ${w.time(at)}",
-                color = colors.onSurfaceVariant,
-                fontSize = 13.sp,
-            )
-        }
     }
     Text(w.credit.replace("{0}", "sudosz") + " · GPL-3.0-only", color = colors.onSurfaceVariant)
     Text("Vazirmatn · SIL OFL 1.1", color = colors.onSurfaceVariant, fontSize = 13.sp)

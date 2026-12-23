@@ -59,16 +59,16 @@ internal fun Today(
                 when {
                     stale -> {
                         Heading(if (feed.status == SyncStatus.EXPIRED) w.expired else w.stale)
-                        Text(w.unavailable)
+                        Text(place.issue?.let(w::describe) ?: w.unavailable)
                     }
                     next == null -> {
-                        Heading(w.place(index))
+                        Heading(place.label(w, index))
                         Text(w.empty)
                     }
                     next.start <= now -> Heading(w.current)
                     else -> {
                         Text(
-                            w.upcoming.replace("{0}", w.place(index)),
+                            w.upcoming.replace("{0}", place.label(w, index)),
                             color = colors.onSurfaceVariant,
                         )
                         val minutes = (next.start - now + 59999) / 60000
@@ -232,12 +232,12 @@ private fun Locations(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    painterResource(icons[index]),
+                    painterResource(if (state.demo) icons[index] else icons.first()),
                     null,
                     Modifier.size(22.dp),
                     tint = if (selected == index) colors.primary else colors.onSurfaceVariant,
                 )
-                Text(w.place(index), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text(place.label(w, index), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 Text(
                     label,
                     Modifier.widthIn(max = 160.dp),

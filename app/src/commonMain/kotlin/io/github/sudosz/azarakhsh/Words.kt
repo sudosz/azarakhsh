@@ -143,7 +143,7 @@ internal class Words(val language: Language) {
         get() = choose("تأیید کد", "Verify code", "Kodu doğrula")
 
     val pickBill
-        get() = choose("انتخاب قبض", "Choose a bill", "Fatura seç")
+        get() = choose("انتخاب قبض‌ها", "Choose bills", "Faturaları seç")
 
     val myBills
         get() = choose("قبض‌های من", "My bills", "Faturalarım")
@@ -173,19 +173,8 @@ internal class Words(val language: Language) {
     val loadingBills
         get() = choose("در حال دریافت قبض‌ها…", "Loading your bills…", "Faturalar yükleniyor…")
 
-    val useBill
-        get() = choose("نمایش برنامهٔ این قبض", "Show schedule", "Programı göster")
-
     val currentBill
-        get() = choose("قبض فعلی", "Current bill", "Geçerli fatura")
-
-    val billHint
-        get() =
-            choose(
-                "قبضی را که می‌خواهید برایش یادآوری بگیرید انتخاب کنید.",
-                "Choose the home you want reminders for.",
-                "Hatırlatıcı almak istediğiniz evi seçin.",
-            )
+        get() = choose("ذخیره شده", "Saved", "Kayıtlı")
 
     val refresh
         get() = choose("به‌روزرسانی", "Refresh", "Yenile")

@@ -27,6 +27,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     var tab by remember { mutableIntStateOf(0) }
     var place by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var accountIndex by remember { mutableStateOf<Int?>(null) }
     var reconnect by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initial.isFailure) }
     val words = Words(state.language)
@@ -37,11 +38,16 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
             state = value
             error = false
             if (place !in state.places.indices) place = 0
+            if (state.places.isEmpty()) {
+                tab = 0
+                reconnect = false
+                accountIndex = null
+            }
         } catch (e: Exception) {
             error = true
         }
     }
-    suspend fun check() {
+    suspend fun check(onlyBill: String? = null) {
         if (busy) return
         busy = true
         try {
@@ -63,7 +69,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                     ),
                 )
             } else {
-                sync(platform)
+                sync(platform, onlyBill = onlyBill)
                 state = load(platform)
                 if (place !in state.places.indices) place = 0
             }
@@ -88,11 +94,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                     continue
                 }
                 state = saved
-                val checked = state.places.firstOrNull()?.feed?.schedule?.checkedAt ?: 0L
-                if (
-                    now - maxOf(checked, lastAttempt) > 3600000 &&
-                        state.places.any { it.account != null }
-                ) {
+                if (now - lastAttempt > 3600000 && state.needsRefresh(now)) {
                     lastAttempt = now
                     check()
                 }
@@ -176,23 +178,23 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                     platform.canConnect,
                                     reconnect,
                                     { reconnect = false },
-                                    selected?.account,
+                                    accountIndex?.let { state.places.getOrNull(it)?.account },
                                     { set(state.simulate(nowMs())) },
+                                    state.places,
                                     { connected ->
-                                        val home =
-                                            if (reconnect)
-                                                connected.copy(
-                                                    offsets =
-                                                        selected?.offsets ?: connected.offsets,
-                                                )
-                                            else connected
-                                        set(
-                                            state.copy(
-                                                places = listOf(home),
-                                                demo = false,
-                                                offline = false,
-                                            ),
-                                        )
+                                        val current = runCatching { load(platform) }.getOrNull()
+                                        if (current == null) {
+                                            error = true
+                                            return@SignIn
+                                        }
+                                        set(current.withHomes(connected))
+                                        if (error) return@SignIn
+                                        place =
+                                            state.places
+                                                .indexOfFirst {
+                                                    it.billId == connected.first().billId
+                                                }
+                                                .coerceAtLeast(0)
                                         tab = 0
                                         reconnect = false
                                     },
@@ -206,10 +208,13 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                             now,
                                             place,
                                             busy,
-                                            { scope.launch { check() } },
+                                            { scope.launch { check(selected?.billId) } },
                                             { tab = it },
                                             { place = it },
-                                            { reconnect = true },
+                                            {
+                                                accountIndex = null
+                                                reconnect = true
+                                            },
                                         )
                                     1 ->
                                         CalendarPage(words, state, now) {
@@ -218,7 +223,19 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                         }
                                     2 -> Reminders(words, platform, state, place, now, ::set)
                                     3 ->
-                                        Settings(words, state, ::set, { reconnect = true }) {
+                                        Settings(
+                                            words,
+                                            state,
+                                            ::set,
+                                            {
+                                                accountIndex = it
+                                                reconnect = true
+                                            },
+                                            {
+                                                place = it
+                                                tab = 2
+                                            },
+                                        ) {
                                             set(state.reset())
                                             tab = 0
                                             place = 0
