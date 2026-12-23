@@ -63,6 +63,8 @@ The integration follows community examples from [B-Barq](https://github.com/hesC
 
 Azarakhsh requests schedules directly from the provider. The bill list stays in memory during selection. The app saves only homes you choose after a successful schedule check. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
 
+**If a schedule fails to load**, check the short label. `REQUEST` means the provider rejected the request without identifying a specific field. `BILL` means the response mentioned the bill ID. `DATE_RANGE` means it mentioned the dates. For `TIMEOUT`, try again later. Keep IDs and verification codes private.
+
 **Testing a connected phone build?** Compare the next date and time with Barghe Man for the same bill. Leave the app in the background with internet access. On Android, allow at least one hour for the first scheduled check. After a successful background update, **Settings** shows **Last background sync** under the corresponding place. If a fetch fails, report only the short category shown in the app, such as `TIMEOUT` or `FORMAT`. Foreground refreshes can update **Last checked** without changing the background timestamp. An empty schedule alone cannot confirm that outage times are correct.
 
 | Platform | What runs today |

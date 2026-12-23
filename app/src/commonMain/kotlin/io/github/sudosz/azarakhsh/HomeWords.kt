@@ -56,6 +56,18 @@ internal fun Words.describe(issue: FetchIssue): String {
                     "Yanıt gecikti. Tekrar deneyin.",
                 )
             FetchIssue.SESSION -> expired
+            FetchIssue.REQUEST ->
+                choose(
+                    "برق من درخواست برنامه را نپذیرفت. بعداً دوباره تلاش کنید.",
+                    "Barghe Man rejected the schedule request. Try again later.",
+                    "Barghe Man program isteğini reddetti. Daha sonra tekrar deneyin.",
+                )
+            FetchIssue.DATE_RANGE ->
+                choose(
+                    "برق من بازهٔ زمانی را نپذیرفت. تاریخ دستگاه را بررسی کنید.",
+                    "Barghe Man rejected the date range. Check your device date.",
+                    "Barghe Man tarih aralığını reddetti. Cihaz tarihini kontrol edin.",
+                )
             FetchIssue.BILL ->
                 choose(
                     "برق من درخواست را نپذیرفت. قبض را در برق من بررسی کنید.",

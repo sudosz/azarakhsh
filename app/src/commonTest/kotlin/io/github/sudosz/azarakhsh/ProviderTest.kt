@@ -104,6 +104,47 @@ class ProviderTest {
     }
 
     @Test
+    fun validationUsesOnlyRecognizedReasonsAndNeverAcceptsRejectedData() = runTest {
+        val account = Account("sample", "0".repeat(13))
+        suspend fun check(
+            body: String,
+            issue: FetchIssue,
+            status: HttpStatusCode = HttpStatusCode.BadRequest,
+        ) {
+            val result = service(body, status).fetchDetailed(account, now)
+            assertEquals(
+                FetchResult(
+                    if (issue == FetchIssue.SESSION) Update.Expired else Update.Failed,
+                    issue,
+                ),
+                result,
+            )
+        }
+        check("""{"status":200,"data":[]}""", FetchIssue.REQUEST)
+        check(
+            """{"status":400,"error":[{"ErrorCode":400,"ErrorMsg":"فیلد شناسه قبض نامعتبر است"}]}""",
+            FetchIssue.BILL,
+        )
+        check(
+            """{"status":422,"message":"تاریخ شروع نامعتبر است"}""",
+            FetchIssue.DATE_RANGE,
+            HttpStatusCode.OK,
+        )
+        check("""{"error":[{"ErrorCode":400},{"ErrorCode":"561"}]}""", FetchIssue.SESSION)
+        check(
+            """{"status":200,"error":[{"ErrorCode":429}]}""",
+            FetchIssue.RATE_LIMIT,
+            HttpStatusCode.OK,
+        )
+        check(
+            """{"status":400,"message":"bill_id"}""",
+            FetchIssue.SESSION,
+            HttpStatusCode.Unauthorized,
+        )
+        check("""{"error":"unknown"}""", FetchIssue.REQUEST, HttpStatusCode.UnprocessableEntity)
+    }
+
+    @Test
     fun detailedFailuresAreTyped() = runTest {
         val account = Account("sample", "0".repeat(13))
         assertEquals(
@@ -115,7 +156,7 @@ class ProviderTest {
             service("", HttpStatusCode.Forbidden).fetchDetailed(account, now),
         )
         assertEquals(
-            FetchIssue.BILL,
+            FetchIssue.REQUEST,
             service("", HttpStatusCode.BadRequest).fetchDetailed(account, now).issue,
         )
         assertEquals(

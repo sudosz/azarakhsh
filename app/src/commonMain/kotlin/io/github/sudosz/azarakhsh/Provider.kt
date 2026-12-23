@@ -2,8 +2,10 @@ package io.github.sudosz.azarakhsh
 
 import io.ktor.client.HttpClient
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.*
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -21,6 +23,8 @@ internal enum class FetchIssue {
     TIMEOUT,
     SESSION,
     BILL,
+    REQUEST,
+    DATE_RANGE,
     SERVER,
     FORMAT,
     PARTIAL,
@@ -112,12 +116,35 @@ private fun hasEnvelopeError(error: JsonElement?): Boolean =
         is JsonPrimitive -> error.contentOrNull !in setOf(null, "false", "")
     }
 
-private fun errorIssue(error: JsonElement?): FetchIssue? {
+// Keep free-form provider messages local to this classifier. They may contain subscriber data.
+private fun rejection(root: JsonObject, status: Int): FetchIssue {
+    val error = root["error"]
     val errors = if (error is JsonArray) error else listOf(error)
-    return errors.firstNotNullOfOrNull { item ->
-        val code = if (item is JsonObject) item["ErrorCode"] else item
-        (code as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let(::issueForStatus)
+    val codes =
+        errors.mapNotNull { item ->
+            val code = if (item is JsonObject) item["ErrorCode"] else item
+            (code as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+        } + listOfNotNull(status, root.text("status")?.toIntOrNull())
+    val issues = codes.map(::issueForStatus)
+    if (FetchIssue.SESSION in issues) return FetchIssue.SESSION
+    if (FetchIssue.RATE_LIMIT in issues) return FetchIssue.RATE_LIMIT
+    if (FetchIssue.TIMEOUT in issues) return FetchIssue.TIMEOUT
+    if (FetchIssue.REQUEST !in issues) return FetchIssue.SERVER
+    val messages =
+        errors.mapNotNull {
+            when (it) {
+                is JsonObject -> it.text("ErrorMsg")
+                is JsonPrimitive -> it.contentOrNull
+                else -> null
+            }
+        } + listOfNotNull(root.text("message"))
+    for (raw in messages) {
+        val message = raw.lowercase().replace('ي', 'ی').replace('‌', ' ')
+        if ("from_date" in message || "to_date" in message || "تاریخ" in message)
+            return FetchIssue.DATE_RANGE
+        if ("bill_id" in message || "شناسه قبض" in message) return FetchIssue.BILL
     }
+    return FetchIssue.REQUEST
 }
 
 private fun issueForStatus(status: Int): FetchIssue =
@@ -127,7 +154,7 @@ private fun issueForStatus(status: Int): FetchIssue =
         561 -> FetchIssue.SESSION
         429 -> FetchIssue.RATE_LIMIT
         400,
-        422 -> FetchIssue.BILL
+        422 -> FetchIssue.REQUEST
         408,
         504 -> FetchIssue.TIMEOUT
         else -> FetchIssue.SERVER
@@ -147,6 +174,7 @@ private fun failure(issue: FetchIssue): FetchResult =
 private fun requestIssue(error: Exception): FetchIssue =
     when (error) {
         is HttpRequestTimeoutException,
+        is SocketTimeoutException,
         is ConnectTimeoutException -> FetchIssue.TIMEOUT
         else -> FetchIssue.NETWORK
     }
@@ -156,22 +184,22 @@ private fun parseSchedule(
     day: LocalDate,
     dates: List<LocalDate>,
     now: Long,
+    httpStatus: Int,
 ): FetchResult {
     val root =
         try {
             Json.parseToJsonElement(body).jsonObject
         } catch (_: Exception) {
-            return FetchResult(Update.Failed, FetchIssue.FORMAT)
+            return failure(
+                if (httpStatus in 200..299) FetchIssue.FORMAT else issueForStatus(httpStatus),
+            )
         }
+    if (httpStatus !in 200..299) return failure(rejection(root, httpStatus))
     val status =
         (root["status"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
             ?: return FetchResult(Update.Failed, FetchIssue.FORMAT)
-    if (status != 1 && status != 200) {
-        return failure(issueForStatus(status))
-    }
-    val error = root["error"]
-    if (hasEnvelopeError(error)) {
-        return failure(errorIssue(error) ?: FetchIssue.SERVER)
+    if ((status != 1 && status != 200) || hasEnvelopeError(root["error"])) {
+        return failure(rejection(root, status))
     }
     val rows = root["data"] as? JsonArray ?: return FetchResult(Update.Failed, FetchIssue.FORMAT)
     val partial = isPartialFlag(root["partial"])
@@ -311,6 +339,10 @@ internal class Provider(private val client: HttpClient) {
         val response =
             try {
                 client.post("$API/ebills/PlannedBlackoutsReport") {
+                    timeout {
+                        requestTimeoutMillis = 35000
+                        socketTimeoutMillis = 30000
+                    }
                     contentType(ContentType.Application.Json)
                     accept(ContentType.Application.Json)
                     bearerAuth(account.token)
@@ -326,18 +358,24 @@ internal class Provider(private val client: HttpClient) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return FetchResult(Update.Failed, requestIssue(e))
+                println("Azarakhsh schedule phase: request")
+                return failure(requestIssue(e))
             }
-        if (!response.status.isSuccess()) return failure(issueForStatus(response.status.value))
+        val status = response.status.value
+        if (!response.status.isSuccess()) {
+            println("Azarakhsh schedule HTTP: $status")
+            if (status != 400 && status != 422) return failure(issueForStatus(status))
+        }
         val body =
             try {
                 response.bodyAsText()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return FetchResult(Update.Failed, requestIssue(e))
+                println("Azarakhsh schedule phase: body")
+                return failure(requestIssue(e))
             }
-        return parseSchedule(body, day, dates, now)
+        return parseSchedule(body, day, dates, now, status)
     }
 }
 
