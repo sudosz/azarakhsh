@@ -12,8 +12,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: NO
     ENABLE_USER_SCRIPT_SANDBOXING: NO
-    CURRENT_PROJECT_VERSION: "3"
-    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "0.2.1"
 targets:
   Azarakhsh:
     type: application
