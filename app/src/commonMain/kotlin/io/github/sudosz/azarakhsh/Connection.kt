@@ -43,13 +43,58 @@ internal class Connection(private val service: Provider, existing: Account? = nu
             throw expired
         }
 
-    suspend fun connect(bill: String): Place? {
-        require(billPattern.matches(bill))
-        val account = Account(checkNotNull(verified), bill)
-        val feed = reconcile(Feed(), service.fetch(account, nowMs()))
-        if (feed.status == SyncStatus.EXPIRED) reset()
-        if (feed.status != SyncStatus.FRESH) return null
-        reset()
-        return Place(feed, account = account)
+    suspend fun connectSelected(bills: Map<String, String>): BillBatch {
+        require(bills.isNotEmpty() && bills.keys.all(billPattern::matches))
+        val token = checkNotNull(verified)
+        val homes = mutableListOf<Place>()
+        val failures = mutableMapOf<String, FetchIssue>()
+        for ((id, title) in bills) {
+            val account = Account(token, id)
+            val result = service.fetchDetailed(account, nowMs())
+            if (result.update == Update.Expired) {
+                reset()
+                return BillBatch(emptyList(), bills.keys.associateWith { FetchIssue.SESSION })
+            }
+            val feed = reconcile(Feed(), result.update)
+            if (feed.status == SyncStatus.FRESH && result.issue == null) {
+                homes += Place(feed, account = account, name = title)
+            } else {
+                val issue = result.issue ?: FetchIssue.FORMAT
+                failures[id] = issue
+                if (issue == FetchIssue.RATE_LIMIT) {
+                    bills.keys.drop(homes.size + failures.size).forEach { failures[it] = issue }
+                    break
+                }
+            }
+        }
+        return BillBatch(homes, failures)
     }
+
+    suspend fun connect(bill: String): Place? =
+        connectSelected(mapOf(bill to "")).homes.singleOrNull()?.also { reset() }
 }
+
+internal class BillBatch(val homes: List<Place>, val failures: Map<String, FetchIssue>)
+
+internal fun Household.withHomes(homes: List<Place>): Household {
+    val merged = places.toMutableList()
+    for (home in homes) {
+        val id = requireNotNull(home.account).bill
+        val index = merged.indexOfFirst { it.billId == id }
+        if (index < 0) merged.add(home)
+        else {
+            val old = merged[index]
+            merged[index] =
+                home.copy(
+                    name = old.name.ifBlank { home.name },
+                    offsets = old.offsets,
+                    lastBackgroundSync = old.lastBackgroundSync,
+                )
+        }
+    }
+    return copy(places = merged, demo = false, offline = false)
+}
+
+internal fun Household.removeHome(index: Int): Household =
+    if (places.size == 1) reset()
+    else copy(places = places.toMutableList().apply { removeAt(index) })
