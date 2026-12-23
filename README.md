@@ -47,22 +47,23 @@ Android can delay alerts. On a Redmi running Android 16 with approximate timing,
 
 ## Live sync status
 
-The connected build is experimental. SMS verification worked on one test phone. Linked bills, schedule accuracy and background refresh still need live confirmation. The integration follows community examples from [B-Barq](https://github.com/hesCalledAJ/B-Barq) and [bargheman](https://github.com/Aviandot/bargheman). Third-party provider support remains unconfirmed.
+The connected build is private for testing. On a Redmi running Android 16, SMS verification, linked bills and a background schedule check worked. The check returned no planned outages. A real outage, its time and reminder delivery still need comparison with Barghe Man. Android delayed one scheduled check by over 100 minutes.
 
-### Choose a bill in the connected build
+The integration follows community examples from [B-Barq](https://github.com/hesCalledAJ/B-Barq) and [bargheman](https://github.com/Aviandot/bargheman). Third-party provider support remains unconfirmed.
 
-1. Use the globe menu to choose فارسی, English or Türkçe.
-2. Enter your mobile number and verify the SMS code on your device.
-3. Choose one linked bill and tap **Show schedule**. If the list is unavailable, retry or enter your own 13-digit bill ID.
-4. To switch, open **Settings → My bills**. The previous schedule stays active until the new one loads successfully.
+### Manage multiple homes in the connected build
 
-<p dir="rtl">پس از تأیید کد پیامک، قبض خود را انتخاب کنید و «نمایش برنامهٔ این قبض» را بزنید. برای تغییر قبض، در تنظیمات «قبض‌های من» را باز کنید. اگر فهرست بارگیری نشد، دوباره تلاش کنید یا شناسهٔ ۱۳ رقمی قبض خود را وارد کنید.</p>
+1. Choose فارسی, English or Türkçe from the globe menu. Verify your mobile number in the app.
+2. Select individual bills or **Select all**, then **Add bills**. To enter an authorized 13-digit ID manually, choose **Enter a bill ID → Add to list** first.
+3. If some schedules fail, **Retry** requests the failed selections again. **Save available homes** keeps the successful ones. Existing homes stay saved until you remove them.
+4. Use **Settings → My bills** to add more places. For a different login, use **Add another account** with the account holder’s consent. A bill ID alone does not guarantee access.
+5. In **Settings**, rename or remove individual places and set reminder times for each one. The master switch controls notifications for all places.
 
-The list stays in memory while you choose. Only the selected bill is saved after a successful schedule request.
+<p dir="rtl">پس از تأیید شماره، قبض‌های دلخواه یا «انتخاب همه» را بزنید و سپس «افزودن قبض‌ها» را انتخاب کنید. اگر برنامهٔ یک قبض دریافت نشد، دوباره تلاش کنید یا «ذخیرهٔ قبض‌های آماده» را بزنید. برای تغییر نام، حذف مکان یا تنظیم یادآوری هر مکان به تنظیمات بروید.</p>
 
-The connected app requests one household’s schedule directly from the provider. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
+Azarakhsh requests schedules directly from the provider. The bill list stays in memory during selection. The app saves only homes you choose after a successful schedule check. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
 
-**Testing a connected phone build?** Compare the next date and time with Barghe Man for the same bill. Leave the app in the background with internet access. On Android, allow at least one hour for the first scheduled check. After a successful background update, **Settings → Last background sync** shows its time. Foreground refreshes can update **Last checked** without changing the background timestamp. An empty schedule alone cannot confirm that outage times are correct.
+**Testing a connected phone build?** Compare the next date and time with Barghe Man for the same bill. Leave the app in the background with internet access. On Android, allow at least one hour for the first scheduled check. After a successful background update, **Settings** shows **Last background sync** under the corresponding place. If a fetch fails, report only the short category shown in the app, such as `TIMEOUT` or `FORMAT`. Foreground refreshes can update **Last checked** without changing the background timestamp. An empty schedule alone cannot confirm that outage times are correct.
 
 | Platform | What runs today |
 | --- | --- |
