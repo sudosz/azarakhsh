@@ -42,6 +42,7 @@ def tap(label):
 
 def main():
     apk = "app/build/outputs/apk/preview/app-preview.apk"
+    adb("shell", "pm", "clear", PACKAGE)
     adb("install", "-g", apk)
     adb("shell", "wm", "size", "1080x2400")
     adb("shell", "wm", "density", "380")
