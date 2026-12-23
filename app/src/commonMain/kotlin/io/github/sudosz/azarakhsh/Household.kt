@@ -1,5 +1,6 @@
 package io.github.sudosz.azarakhsh
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,7 +41,17 @@ internal data class Place(
     val offsets: Set<Int> = setOf(30, 5),
     val account: Account? = null,
     val lastBackgroundSync: Long? = null,
+    val name: String = "",
+    val issue: FetchIssue? = null,
+    val billId: String? = account?.bill,
 )
+
+internal fun Place.label(words: Words, index: Int): String {
+    val custom = name.trim()
+    if (custom.isNotEmpty()) return custom
+    if (index > 0 && billId != null) return "${words.home} ${words.num(index + 1)}"
+    return words.place(index)
+}
 
 @Serializable
 internal data class Household(
@@ -54,12 +65,24 @@ internal data class Household(
 ) {
     fun reset() = Household(language, light)
 
+    fun needsRefresh(now: Long): Boolean =
+        !demo &&
+            places.any { place ->
+                if (place.account == null) return@any false
+                val schedule = place.feed.schedule
+                place.feed.status != SyncStatus.FRESH ||
+                    place.issue != null ||
+                    schedule == null ||
+                    now - schedule.checkedAt >= REFRESH_MS ||
+                    now >= schedule.until
+            }
+
     fun alerts(now: Long): List<Alert> {
         if (!notify) return emptyList()
         val words = Words(language)
         val reminders = places.flatMapIndexed { index, place ->
             plan(place.feed, now, place.offsets).map { reminder ->
-                val label = words.place(index)
+                val label = place.label(words, index)
                 val prefix = if (demo) words.sample else words.next
                 val note = if (place.feed.stale(now) || offline) words.stale else words.next
                 Alert(
@@ -106,6 +129,7 @@ internal data class Household(
 }
 
 internal const val STALE_MS = 3 * 3600000L
+internal const val REFRESH_MS = 60 * 60 * 1000L
 
 internal fun Feed.stale(now: Long) =
     status != SyncStatus.FRESH ||
@@ -144,78 +168,147 @@ fun refresh(platform: Platform) = platform.schedule(pending(platform, nowMs()))
 private val syncing = Mutex()
 
 // Serialize the final read and write with foreground edits. Ktor suspends during network I/O.
-suspend fun sync(platform: Platform, background: Boolean = false) =
+suspend fun sync(platform: Platform, background: Boolean = false, onlyBill: String? = null) =
     withContext(Dispatchers.Main.immediate) {
-        syncWith(platform, provider, background)
+        syncWith(platform, provider, background, onlyBill)
     }
 
-internal suspend fun syncWith(platform: Platform, service: Provider, background: Boolean = false) =
-    syncing.withLock {
-        val initial = load(platform)
-        if (initial.demo || !platform.canConnect) return@withLock
-        val updates =
-            initial.places
-                .mapNotNull { place ->
-                    val account = place.account ?: return@mapNotNull null
-                    account.bill to service.fetch(account, nowMs())
-                }
-                .toMap()
-        if (updates.isEmpty()) return@withLock
-        // Re-read after the network round trip so disconnect and preference changes win.
-        val state = load(platform)
-        if (state.demo || state.places.isEmpty()) return@withLock
-        var changed = false
-        val places =
-            state.places.mapNotNull { place ->
-                val account = place.account ?: return@mapNotNull place
-                if (
-                    initial.places.none {
-                        it.account?.bill == account.bill && it.account.token == account.token
-                    }
-                ) {
-                    return@mapNotNull place
-                }
-                val update = updates[account.bill] ?: return@mapNotNull place
-                val feed = reconcile(place.feed, update)
-                if (feed.status == SyncStatus.REVOKED) return@mapNotNull null
-                if (
-                    feed.status == SyncStatus.FRESH &&
-                        feed.schedule?.outages?.toSet() != place.feed.schedule?.outages?.toSet()
-                ) {
-                    changed = true
-                }
-                place.copy(
-                    feed = feed,
-                    account = account.takeUnless { feed.status == SyncStatus.EXPIRED },
-                    lastBackgroundSync =
-                        if (
-                            background &&
-                                update is Update.Snapshot &&
-                                feed !== place.feed &&
-                                feed.status == SyncStatus.FRESH
-                        )
-                            update.schedule.checkedAt
-                        else place.lastBackgroundSync,
-                )
-            }
-        save(platform, state.copy(places = places))
-        if (changed && state.notify && platform.enabled()) {
-            val words = Words(state.language)
-            platform.test(words.changeAlert, words.changed)
-        }
+internal suspend fun syncWith(
+    platform: Platform,
+    service: Provider,
+    background: Boolean = false,
+    onlyBill: String? = null,
+) =
+    syncWithFetcher(platform, background, onlyBill) { account, now ->
+        service.fetchDetailed(account, now)
     }
+
+internal suspend fun syncWithFetcher(
+    platform: Platform,
+    background: Boolean = false,
+    onlyBill: String? = null,
+    fetch: suspend (Account, Long) -> FetchResult,
+) = syncing.withLock {
+    val initial = load(platform)
+    if (initial.demo || !platform.canConnect) return@withLock
+    val targets =
+        initial.places
+            .mapNotNull { place ->
+                val account = place.account ?: return@mapNotNull null
+                if (onlyBill != null && account.bill != onlyBill) return@mapNotNull null
+                account
+            }
+            .distinctBy { it.bill to it.token }
+    if (targets.isEmpty()) return@withLock
+
+    val results = LinkedHashMap<Pair<String, String>, FetchResult>()
+    for (account in targets) {
+        val key = account.bill to account.token
+        results[key] =
+            try {
+                fetch(account, nowMs())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                FetchResult(update = Update.Failed, issue = FetchIssue.NETWORK)
+            }
+    }
+
+    // Re-read after the network round trips so disconnect and preference changes win.
+    val state = load(platform)
+    if (state.demo || state.places.isEmpty()) return@withLock
+    var changed = false
+    val places =
+        state.places.mapNotNull { place ->
+            val account = place.account ?: return@mapNotNull place
+            val key = account.bill to account.token
+            val result = results[key] ?: return@mapNotNull place
+            if (
+                initial.places.none {
+                    it.account?.bill == account.bill && it.account.token == account.token
+                }
+            ) {
+                return@mapNotNull place
+            }
+
+            val issue = result.issue
+            val update = result.update
+            var feed =
+                reconcile(
+                    place.feed,
+                    if (issue == FetchIssue.PARTIAL && update is Update.Snapshot) {
+                        update.copy(complete = false)
+                    } else {
+                        update
+                    },
+                )
+            if (feed.status == SyncStatus.REVOKED) return@mapNotNull null
+            if (issue == FetchIssue.PARTIAL) feed = feed.copy(status = SyncStatus.STALE)
+            if (
+                feed.status == SyncStatus.FRESH &&
+                    feed.schedule?.outages?.toSet() != place.feed.schedule?.outages?.toSet()
+            ) {
+                changed = true
+            }
+            val backgroundStamp =
+                if (
+                    background &&
+                        issue == null &&
+                        update is Update.Snapshot &&
+                        feed !== place.feed &&
+                        feed.status == SyncStatus.FRESH
+                ) {
+                    update.schedule.checkedAt
+                } else {
+                    place.lastBackgroundSync
+                }
+            place.copy(
+                feed = feed,
+                account = account.takeUnless { feed.status == SyncStatus.EXPIRED },
+                billId = account.bill,
+                issue = issue,
+                lastBackgroundSync = backgroundStamp,
+            )
+        }
+    save(platform, state.copy(places = places))
+    if (changed && state.notify && platform.enabled()) {
+        val words = Words(state.language)
+        platform.test(words.changeAlert, words.changed)
+    }
+}
+
+private data class WatchEntry(val index: Int, val place: Place, val next: Outage?)
+
+private fun Household.watchEntry(now: Long): WatchEntry? {
+    if (places.isEmpty()) return null
+    val entries = places.mapIndexed { index, place ->
+        val next = place.feed.schedule?.outages?.filter { it.end > now }?.minByOrNull { it.start }
+        WatchEntry(index, place, next)
+    }
+    val upcoming =
+        entries
+            .mapNotNull { entry -> entry.next?.let { entry to it } }
+            .minByOrNull { it.second.start }
+    return upcoming?.first
+        ?: entries.firstOrNull { it.place.feed.schedule != null }
+        ?: entries.first()
+}
+
+internal fun Household.watchHome(now: Long): Place? = watchEntry(now)?.place
 
 fun watchSummary(platform: Platform): String {
     val state = load(platform)
-    val home = state.places.firstOrNull() ?: return ""
+    if (state.places.isEmpty()) return ""
     val words = Words(state.language)
     val now = nowMs()
-    val schedule = home.feed.schedule ?: return words.noSchedule
-    val next = schedule.outages.filter { it.end > now }.minByOrNull { it.start }
-    val prefix = if (state.demo) words.sample + " · " else ""
-    val stale = state.offline || home.feed.stale(now)
-    val window = next?.let { words.date(tehranDate(it.start)) + " " + words.window(it) }
-    return prefix +
+    val chosen = state.watchEntry(now) ?: return ""
+    val schedule = chosen.place.feed.schedule ?: return words.noSchedule
+    val stale = state.offline || chosen.place.feed.stale(now)
+    val window = chosen.next?.let { words.date(tehranDate(it.start)) + " " + words.window(it) }
+    val sample = if (state.demo) words.sample + " · " else ""
+    val label = if (state.places.size > 1) chosen.place.label(words, chosen.index) + " · " else ""
+    return sample +
+        label +
         (window ?: if (stale) words.noSchedule else words.empty) +
         "\n" +
         (if (stale) words.stale else words.checked) +

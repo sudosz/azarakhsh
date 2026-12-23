@@ -144,7 +144,7 @@ fun watchSummaryIos(): String = runCatching { watchSummary(IosPlatform) }.getOrD
 
 fun watchStatusIos(): String = runCatching {
     val state = load(IosPlatform)
-    val feed = state.places.firstOrNull()?.feed ?: return@runCatching "UNKNOWN"
+    val feed = state.watchHome(nowMs())?.feed ?: return@runCatching "UNKNOWN"
     when {
         feed.status != SyncStatus.FRESH -> feed.status.name
         state.offline || feed.stale(nowMs()) -> "STALE"

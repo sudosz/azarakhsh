@@ -37,6 +37,8 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
                             state.places.map {
                                 it.copy(
                                     account = null,
+                                    billId = null,
+                                    name = "",
                                     feed = it.feed.copy(status = SyncStatus.EXPIRED),
                                 )
                             },
