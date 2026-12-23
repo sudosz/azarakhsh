@@ -156,6 +156,17 @@ internal fun BillPicker(
                 else w.addBills + " · " + w.num(selected.size),
             )
     }
+    val deferred = flow.pendingHomes(pending.map { it.id }.toSet())
+    if (deferred.isNotEmpty() && deferred.none { home -> saved.any { it.billId == home.billId } }) {
+        OutlinedButton(
+            { latestConnect(usable + deferred) },
+            Modifier.fillMaxWidth(),
+            enabled = canSubmit,
+        ) {
+            Text(w.savePending)
+        }
+        Text(w.pendingHint, color = colors.onSurfaceVariant, fontSize = 13.sp)
+    }
     if (usable.isNotEmpty() && pending.isNotEmpty())
         OutlinedButton({ connect(usable) }, Modifier.fillMaxWidth(), enabled = canSubmit) {
             Text(w.saveReady + " · " + w.num(usable.size))

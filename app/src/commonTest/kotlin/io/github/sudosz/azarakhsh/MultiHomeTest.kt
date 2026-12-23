@@ -36,6 +36,73 @@ class MultiHomeTest {
     }
 
     @Test
+    fun firstEmptyScheduleDoesNotAnnounceAChange() = runTest {
+        val device = Device()
+        val home = Place(Feed(), account = Account("sample", BILL_A), issue = FetchIssue.PENDING)
+        save(device, Household(notify = true).withHomes(listOf(home)))
+        syncWithFetcher(device, background = true) { _, _ ->
+            FetchResult(Update.Snapshot(Schedule(1, NOW, NOW - DAY, NOW + DAY, emptyList())))
+        }
+        assertEquals(SyncStatus.FRESH, load(device).places.single().feed.status)
+        assertEquals(0, device.changes)
+    }
+
+    @Test
+    fun automaticSyncStopsWhenProviderRateLimitsTheFirstHome() = runTest {
+        val device = Device()
+        val homes =
+            listOf(BILL_A, BILL_B).map {
+                Place(Feed(), account = Account("sample", it), issue = FetchIssue.PENDING)
+            }
+        save(device, Household().withHomes(homes))
+        var requests = 0
+        syncWithFetcher(device, background = true) { _, _ ->
+            requests++
+            FetchResult(Update.Failed, FetchIssue.RATE_LIMIT)
+        }
+        assertEquals(1, requests)
+        assertEquals(
+            listOf(FetchIssue.RATE_LIMIT, FetchIssue.PENDING),
+            load(device).places.map { it.issue },
+        )
+    }
+
+    @Test
+    fun pendingHomeRetriesWithoutAlertsUntilItsFirstSuccessfulSync() = runTest {
+        val device = Device()
+        val home = Place(Feed(), account = Account("sample", BILL_A), issue = FetchIssue.PENDING)
+        save(device, Household(notify = true).withHomes(listOf(home)))
+        assertTrue(connected(device))
+        assertTrue(load(device).needsRefresh(NOW))
+        assertTrue(device.alerts.isEmpty())
+        syncWithFetcher(device, background = true) { _, _ ->
+            FetchResult(Update.Failed, FetchIssue.TIMEOUT)
+        }
+        val failed = load(device).places.single()
+        assertNull(failed.feed.schedule)
+        assertNull(failed.lastBackgroundSync)
+        assertEquals(FetchIssue.TIMEOUT, failed.issue)
+        assertTrue(device.alerts.isEmpty())
+        val now = nowMs()
+        val schedule =
+            Schedule(
+                1,
+                now,
+                now - DAY,
+                now + DAY,
+                listOf(Outage("sample", now + HOUR, now + 2 * HOUR)),
+            )
+        syncWithFetcher(device, background = true) { _, _ ->
+            FetchResult(Update.Snapshot(schedule))
+        }
+        val synced = load(device).places.single()
+        assertEquals(now, synced.lastBackgroundSync)
+        assertNull(synced.issue)
+        assertEquals(SyncStatus.FRESH, synced.feed.status)
+        assertTrue(device.alerts.isNotEmpty())
+    }
+
+    @Test
     fun legacyHouseholdDecodesWithNewDefaultsAndRoundTrips() {
         val legacy =
             """{"language":"EN","light":true,"places":[{"feed":{"schedule":{"revision":3,"checkedAt":1000,"from":0,"until":7200000,"outages":[]},"status":"FRESH"},"offsets":[30,5],"account":{"token":"token-1","bill":"$BILL_A"},"lastBackgroundSync":77},{"feed":{"status":"UNKNOWN"},"offsets":[],"account":null}],"demo":false,"offline":false,"notify":false}"""

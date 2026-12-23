@@ -1,6 +1,9 @@
 package io.github.sudosz.azarakhsh
 
-/** Kept only while the sign-in screen is open. Never persist a partially connected home. */
+/**
+ * Kept only while the sign-in screen is open. Only verified linked bills can be saved before a
+ * schedule arrives.
+ */
 internal class Connection(private val service: Provider, existing: Account? = null) {
     enum class Stage {
         PHONE,
@@ -8,6 +11,7 @@ internal class Connection(private val service: Provider, existing: Account? = nu
         BILL,
     }
 
+    private var linked = emptyList<LinkedBill>()
     private var mobile: String? = null
     private var verified: String? = existing?.token
 
@@ -22,6 +26,7 @@ internal class Connection(private val service: Provider, existing: Account? = nu
     fun reset() {
         mobile = null
         verified = null
+        linked = emptyList()
     }
 
     suspend fun request(phone: String) {
@@ -37,11 +42,26 @@ internal class Connection(private val service: Provider, existing: Account? = nu
 
     suspend fun linkedBills() =
         try {
-            service.linkedBills(checkNotNull(verified))
+            linked = emptyList()
+            service.linkedBills(checkNotNull(verified)).also { linked = it }
         } catch (expired: ExpiredLogin) {
             reset()
             throw expired
         }
+
+    fun pendingHomes(selected: Set<String>): List<Place> {
+        val token = verified ?: return emptyList()
+        val matches = linked.filter { it.id in selected }
+        if (matches.size != selected.size) return emptyList()
+        return matches.map {
+            Place(
+                Feed(),
+                account = Account(token, it.id),
+                name = it.title.orEmpty(),
+                issue = FetchIssue.PENDING,
+            )
+        }
+    }
 
     suspend fun connectSelected(bills: Map<String, String>): BillBatch {
         require(bills.isNotEmpty() && bills.keys.all(billPattern::matches))
@@ -82,7 +102,7 @@ internal fun Household.withHomes(homes: List<Place>): Household {
         val id = requireNotNull(home.account).bill
         val index = merged.indexOfFirst { it.billId == id }
         if (index < 0) merged.add(home)
-        else {
+        else if (home.issue != FetchIssue.PENDING) {
             val old = merged[index]
             merged[index] =
                 home.copy(

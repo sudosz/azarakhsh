@@ -55,13 +55,13 @@ The integration follows community examples from [B-Barq](https://github.com/hesC
 
 1. Choose فارسی, English or Türkçe from the globe menu. Verify your mobile number in the app.
 2. Select individual bills or **Select all**, then **Add bills**. To enter an authorized 13-digit ID manually, choose **Enter a bill ID → Add to list** first.
-3. If some schedules fail, **Retry** requests the failed selections again. **Save available homes** keeps the successful ones. Existing homes stay saved until you remove them.
+3. If some schedules fail, **Retry** requests the failed selections again. **Save available homes** keeps the successful ones. For new linked bills, **Save and sync automatically** saves your selection and session before the first schedule arrives. You can close the app on Android. A pending home shows **Schedule unavailable** and has no reminders until a schedule arrives.
 4. Use **Settings → My bills** to add more places. For a different login, use **Add another account** with the account holder’s consent. A bill ID alone does not guarantee access.
 5. In **Settings**, rename or remove individual places and set reminder times for each one. The master switch controls notifications for all places.
 
-<p dir="rtl">پس از تأیید شماره، قبض‌های دلخواه یا «انتخاب همه» را بزنید و سپس «افزودن قبض‌ها» را انتخاب کنید. اگر برنامهٔ یک قبض دریافت نشد، دوباره تلاش کنید یا «ذخیرهٔ قبض‌های آماده» را بزنید. برای تغییر نام، حذف مکان یا تنظیم یادآوری هر مکان به تنظیمات بروید.</p>
+<p dir="rtl">پس از تأیید شماره، قبض‌های دلخواه یا «انتخاب همه» را بزنید و سپس «افزودن قبض‌ها» را انتخاب کنید. اگر برنامهٔ یک قبض دریافت نشد، دوباره تلاش کنید یا «ذخیرهٔ قبض‌های آماده» را بزنید. برای قبض‌های جدیدِ متصل به حساب، «ذخیره و همگام‌سازی خودکار» را بزنید تا بدون انتظار برای دریافت برنامه ذخیره شوند. برای تغییر نام، حذف مکان یا تنظیم یادآوری هر مکان به تنظیمات بروید.</p>
 
-Azarakhsh requests schedules directly from the provider. The bill list stays in memory during selection. The app saves only homes you choose after a successful schedule check. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
+Azarakhsh requests schedules directly from the provider. The bill list stays in memory during selection. Manual IDs require a successful schedule check before saving. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
 
 **If a schedule fails to load**, check the short label. `REQUEST` means the provider rejected the request without identifying a specific field. `BILL` means the response mentioned the bill ID. `DATE_RANGE` means it mentioned the dates. For `TIMEOUT`, try again later. Keep IDs and verification codes private.
 

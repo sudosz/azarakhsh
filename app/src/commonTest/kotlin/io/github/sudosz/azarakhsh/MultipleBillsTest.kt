@@ -11,6 +11,37 @@ class MultipleBillsTest {
     private val second = "1".repeat(13)
 
     @Test
+    fun pendingHomesRequireCurrentLinkedBillsAndNeverReplaceSavedAccounts() = runTest {
+        var calls = 0
+        HttpClient(
+                MockEngine { request ->
+                    calls++
+                    assertTrue(request.url.encodedPath.endsWith("/GetBills"))
+                    respond(
+                        """{"status":200,"data":{"bill_data":[{"bill_identifier":"$first","bill_title":"Flat"}]}}""",
+                    )
+                },
+            )
+            .use {
+                val flow = Connection(Provider(it), Account("sample", first))
+                assertTrue(flow.pendingHomes(setOf(first)).isEmpty())
+                flow.linkedBills()
+                assertTrue(flow.pendingHomes(setOf(first, second)).isEmpty())
+                val pending = flow.pendingHomes(setOf(first))
+                val home = pending.single()
+                assertEquals("Flat", home.name)
+                assertEquals(SyncStatus.UNKNOWN, home.feed.status)
+                assertNull(home.feed.schedule)
+                assertEquals(first, home.billId)
+                val old = Place(Feed(), account = Account("old", first), name = "Saved")
+                assertSame(old, Household(places = listOf(old)).withHomes(pending).places.single())
+                flow.reset()
+                assertTrue(flow.pendingHomes(setOf(first)).isEmpty())
+                assertEquals(1, calls)
+            }
+    }
+
+    @Test
     fun retryFailedBillWithoutRecheckingSuccessOrSendingSms() = runTest {
         var count = 0
         HttpClient(

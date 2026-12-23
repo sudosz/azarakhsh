@@ -6,6 +6,20 @@ internal val Words.addAccount
     get() = choose("افزودن حساب دیگر", "Add another account", "Başka hesap ekle")
 internal val Words.addBills
     get() = choose("افزودن قبض‌ها", "Add bills", "Fatura ekle")
+internal val Words.savePending
+    get() =
+        choose(
+            "ذخیره و همگام‌سازی خودکار",
+            "Save and sync automatically",
+            "Kaydet ve otomatik eşitle",
+        )
+internal val Words.pendingHint
+    get() =
+        choose(
+            "قبض‌های انتخابی و نشست حساب ذخیره می‌شوند. یادآوری هر مکان پس از دریافت برنامه فعال می‌شود.",
+            "Save selected bills and your session. Reminders need a schedule first.",
+            "Seçilen faturalar ve oturumunuz kaydedilir. Hatırlatmalar için önce program alınmalıdır.",
+        )
 internal val Words.saveReady
     get() = choose("ذخیرهٔ قبض‌های آماده", "Save available homes", "Hazır evleri kaydet")
 internal val Words.ready
@@ -43,6 +57,12 @@ internal val Words.manageHint
 internal fun Words.describe(issue: FetchIssue): String {
     val explanation =
         when (issue) {
+            FetchIssue.PENDING ->
+                choose(
+                    "در انتظار اولین دریافت برنامه. تا آن زمان یادآوری ندارید.",
+                    "Waiting for the first schedule. Reminders start after sync.",
+                    "İlk program bekleniyor. Hatırlatmalar eşitlemeden sonra başlar.",
+                )
             FetchIssue.NETWORK ->
                 choose(
                     "اتصال اینترنت را بررسی کنید.",

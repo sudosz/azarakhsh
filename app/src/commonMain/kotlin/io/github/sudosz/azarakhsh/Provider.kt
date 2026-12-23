@@ -19,6 +19,7 @@ import kotlinx.serialization.json.*
 
 @Serializable
 internal enum class FetchIssue {
+    PENDING,
     NETWORK,
     TIMEOUT,
     SESSION,
@@ -170,6 +171,29 @@ private fun isPartialFlag(value: JsonElement?): Boolean =
 
 private fun failure(issue: FetchIssue): FetchResult =
     FetchResult(if (issue == FetchIssue.SESSION) Update.Expired else Update.Failed, issue)
+
+internal fun transportCategory(error: Throwable): String {
+    var cause: Throwable? = error
+    repeat(5) {
+        val current = cause ?: return "OTHER"
+        when (current::class.simpleName) {
+            "UnknownHostException" -> return "DNS"
+            "SSLHandshakeException",
+            "SSLPeerUnverifiedException",
+            "SSLException" -> return "TLS"
+            "ConnectException",
+            "NoRouteToHostException" -> return "CONNECT"
+            "EOFException",
+            "SocketException",
+            "ProtocolException" -> return "CONNECTION"
+            "SocketTimeoutException",
+            "HttpRequestTimeoutException",
+            "ConnectTimeoutException" -> return "TIMEOUT"
+        }
+        cause = current.cause
+    }
+    return "OTHER"
+}
 
 private fun requestIssue(error: Exception): FetchIssue =
     when (error) {
@@ -358,7 +382,7 @@ internal class Provider(private val client: HttpClient) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                println("Azarakhsh schedule phase: request")
+                println("Azarakhsh schedule request: ${transportCategory(e)}")
                 return failure(requestIssue(e))
             }
         val status = response.status.value
@@ -372,7 +396,7 @@ internal class Provider(private val client: HttpClient) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                println("Azarakhsh schedule phase: body")
+                println("Azarakhsh schedule body: ${transportCategory(e)}")
                 return failure(requestIssue(e))
             }
         return parseSchedule(body, day, dates, now, status)

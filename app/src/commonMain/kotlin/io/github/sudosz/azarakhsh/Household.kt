@@ -212,6 +212,7 @@ internal suspend fun syncWithFetcher(
             } catch (_: Exception) {
                 FetchResult(update = Update.Failed, issue = FetchIssue.NETWORK)
             }
+        if (results[key]?.issue == FetchIssue.RATE_LIMIT) break
     }
 
     // Re-read after the network round trips so disconnect and preference changes win.
@@ -246,7 +247,8 @@ internal suspend fun syncWithFetcher(
             if (issue == FetchIssue.PARTIAL) feed = feed.copy(status = SyncStatus.STALE)
             if (
                 feed.status == SyncStatus.FRESH &&
-                    feed.schedule?.outages?.toSet() != place.feed.schedule?.outages?.toSet()
+                    feed.schedule?.outages.orEmpty().toSet() !=
+                        place.feed.schedule?.outages.orEmpty().toSet()
             ) {
                 changed = true
             }

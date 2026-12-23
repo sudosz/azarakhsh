@@ -83,6 +83,8 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     }
     LaunchedEffect(platform, resume) {
         runCatching { refresh(platform) }.onFailure { error = true }
+    }
+    LaunchedEffect(platform, state.places.map { it.billId }) {
         var lastAttempt = 0L
         while (isActive) {
             now = nowMs()

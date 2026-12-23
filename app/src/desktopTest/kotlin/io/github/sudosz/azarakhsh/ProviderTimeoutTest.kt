@@ -9,6 +9,13 @@ import kotlinx.coroutines.test.runTest
 
 class ProviderTimeoutTest {
     @Test
+    fun diagnosticsOnlyExposeFixedTransportCategories() {
+        assertEquals("DNS", transportCategory(Exception(java.net.UnknownHostException("private"))))
+        assertEquals("TLS", transportCategory(javax.net.ssl.SSLHandshakeException("private")))
+        assertEquals("OTHER", transportCategory(Exception("UnknownHostException: private")))
+    }
+
+    @Test
     fun socketReadTimeoutIsReportedSeparatelyFromConnectivityLoss() = runTest {
         val client = HttpClient(MockEngine { throw SocketTimeoutException() })
         try {

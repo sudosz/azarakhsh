@@ -58,7 +58,13 @@ internal fun Today(
             Column(Modifier.fillMaxWidth().padding(20.dp, 20.dp, 20.dp, 130.dp)) {
                 when {
                     stale -> {
-                        Heading(if (feed.status == SyncStatus.EXPIRED) w.expired else w.stale)
+                        Heading(
+                            when {
+                                feed.status == SyncStatus.EXPIRED -> w.expired
+                                schedule == null -> w.noSchedule
+                                else -> w.stale
+                            },
+                        )
                         Text(place.issue?.let(w::describe) ?: w.unavailable)
                     }
                     next == null -> {
