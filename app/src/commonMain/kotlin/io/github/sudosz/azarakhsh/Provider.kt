@@ -68,19 +68,11 @@ private fun pickMinutes(row: JsonObject, vararg fields: String): Int? {
 private sealed interface ParsedRow {
     data class Planned(val outage: Outage) : ParsedRow
 
-    data object UnplannedAmbiguous : ParsedRow
-
     data object Malformed : ParsedRow
 }
 
 private fun parseOutageRow(item: JsonElement, dates: List<LocalDate>): ParsedRow {
     val row = item as? JsonObject ?: return ParsedRow.Malformed
-    val planned = row.text("is_planned")?.lowercase() ?: return ParsedRow.Malformed
-    when (planned) {
-        "false" -> return ParsedRow.UnplannedAmbiguous
-        "true" -> Unit
-        else -> return ParsedRow.Malformed
-    }
     val dateText = row.text("outage_date") ?: return ParsedRow.Malformed
     val dateParts =
         runCatching { digits(dateText).split('/', '-').map(String::toInt) }.getOrNull()
@@ -229,18 +221,16 @@ private fun parseSchedule(
     val partial = isPartialFlag(root["partial"])
     val windows = mutableListOf<Outage>()
     var malformedRows = false
-    var ambiguousRows = false
     for (item in rows) {
         when (val parsed = parseOutageRow(item, dates)) {
             is ParsedRow.Planned -> windows.add(parsed.outage)
-            ParsedRow.UnplannedAmbiguous -> ambiguousRows = true
             ParsedRow.Malformed -> malformedRows = true
         }
     }
-    val incomplete = partial || malformedRows || ambiguousRows
+    val incomplete = partial || malformedRows
     val until = dayStart(dates.last().plus(1, DateTimeUnit.DAY))
     if (windows.isEmpty() && incomplete) {
-        return failure(if (partial || ambiguousRows) FetchIssue.PARTIAL else FetchIssue.FORMAT)
+        return failure(if (partial) FetchIssue.PARTIAL else FetchIssue.FORMAT)
     }
     val schedule =
         Schedule(

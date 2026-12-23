@@ -251,29 +251,31 @@ class ProviderTest {
     }
 
     @Test
-    fun ambiguousUnplannedRowsNeverBecomeNoOutage() = runTest {
+    fun validFalsePlannedRowsRemainUsableOutages() = runTest {
         val account = Account("sample", "0".repeat(13))
-        val unplanned =
-            """{"status":200,"data":[
-                {"is_planned":false,"outage_number":7,"outage_date":"1405/04/23","outage_start_time":"13:00","outage_stop_time":"15:00"}
-            ]}"""
-        assertEquals(
-            FetchResult(Update.Failed, FetchIssue.PARTIAL),
-            service(unplanned).fetchDetailed(account, now),
-        )
-        val mixed =
+        val body =
             """{"status":200,"data":[
                 {"is_planned":false,"outage_number":7,"outage_date":"1405/04/23","outage_start_time":"13:00","outage_stop_time":"15:00"},
                 {"is_planned":true,"outage_number":8,"outage_date":"1405/04/23","outage_start_time":"13:00","outage_stop_time":"15:00"}
             ]}"""
-        val result = service(mixed).fetchDetailed(account, now)
-        assertEquals(FetchIssue.PARTIAL, result.issue)
+        val result = service(body).fetchDetailed(account, now)
+        assertNull(result.issue)
         val snapshot = assertIs<Update.Snapshot>(result.update)
-        assertFalse(snapshot.complete)
-        assertEquals(listOf("2026-07-14-8"), snapshot.schedule.outages.map { it.id })
+        assertTrue(snapshot.complete)
         assertEquals(
-            FetchIssue.FORMAT,
-            service("""{"status":200,"data":[{}]}""").fetchDetailed(account, now).issue,
+            setOf("2026-07-14-7", "2026-07-14-8"),
+            snapshot.schedule.outages.map { it.id }.toSet(),
+        )
+    }
+
+    @Test
+    fun invalidFalsePlannedRowsStillRemainIncomplete() = runTest {
+        val account = Account("sample", "0".repeat(13))
+        val body =
+            """{"status":200,"data":[{"is_planned":false,"outage_number":7,"outage_date":"1405/04/23","outage_start_time":"bad","outage_stop_time":"15:00"}]}"""
+        assertEquals(
+            FetchResult(Update.Failed, FetchIssue.FORMAT),
+            service(body).fetchDetailed(account, now),
         )
     }
 
@@ -328,7 +330,7 @@ class ProviderTest {
         val account = Account("sample", "0".repeat(13))
         val unplanned =
             """{"status":200,"data":[
-                {"is_planned":false,"outage_number":7,"outage_date":"1405/04/23","outage_start_time":"13:00","outage_stop_time":"15:00"}
+                {"is_planned":false,"outage_number":7,"outage_date":"1405/04/23","outage_start_time":"bad","outage_stop_time":"15:00"}
             ]}"""
         val failed = reconcile(cached, service(unplanned).fetchDetailed(account, now).update)
         assertEquals(SyncStatus.STALE, failed.status)
@@ -341,7 +343,7 @@ class ProviderTest {
         val merged = reconcile(cached, service(mixed).fetchDetailed(account, now).update)
         assertEquals(SyncStatus.FRESH, merged.status)
         assertEquals(
-            setOf("cached", "2026-07-14-8"),
+            setOf("2026-07-14-7", "2026-07-14-8"),
             merged.schedule?.outages?.map { it.id }?.toSet(),
         )
     }

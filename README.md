@@ -49,6 +49,8 @@ Android can delay alerts. On a Redmi running Android 16 with approximate timing,
 
 The connected build is private for testing. On a Redmi running Android 16, SMS verification, linked bills and a background schedule check worked. The check returned no planned outages. A real outage, its time and reminder delivery still need comparison with Barghe Man. Android delayed one scheduled check by over 100 minutes.
 
+The provider can return valid outage rows with `is_planned: false`. Azarakhsh validates the date and time fields and keeps those rows.
+
 The integration follows community examples from [B-Barq](https://github.com/hesCalledAJ/B-Barq) and [bargheman](https://github.com/Aviandot/bargheman). Third-party provider support remains unconfirmed.
 
 ### Manage multiple homes in the connected build
