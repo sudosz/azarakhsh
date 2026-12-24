@@ -42,7 +42,7 @@ def tap(label):
 
 def main():
     apk = "app/build/outputs/apk/preview/app-preview.apk"
-    adb("shell", "pm", "clear", PACKAGE)
+    subprocess.run(["adb", "uninstall", PACKAGE], check=False, timeout=30)
     adb("install", "-g", apk)
     adb("shell", "wm", "size", "1080x2400")
     adb("shell", "wm", "density", "380")
