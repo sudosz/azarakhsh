@@ -8,33 +8,104 @@ from pathlib import Path
 
 PACKAGE = "io.github.sudosz.azarakhsh.preview"
 ACTIVITY = "io.github.sudosz.azarakhsh.MainActivity"
+LANGUAGE_TITLES = ("زبان", "Language", "Dil")
+LANGUAGE_LABELS = ("فارسی", "English", "Türkçe")
 
 
 def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=30)
 
 
+def get_nodes():
+    # Read the accessibility tree so the test is independent of screen density.
+    result = adb("shell", "uiautomator", "dump", "/sdcard/preview.xml")
+    if "dumped to" not in result:
+        return None
+    view = ET.fromstring(adb("exec-out", "cat", "/sdcard/preview.xml"))
+    return [node for node in view.iter("node") if node.get("package") == PACKAGE]
+
+
+def tap_node(node):
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb(
+        "shell",
+        "input",
+        "tap",
+        str((left + right) // 2),
+        str((top + bottom) // 2),
+    )
+
+
+def is_language_button(node):
+    description = node.get("content-desc") or ""
+    return any(title in description for title in LANGUAGE_TITLES)
+
+
+def find_text_node(nodes, label):
+    matches = [node for node in nodes if node.get("text") == label]
+    for node in matches:
+        if node.get("clickable") == "true":
+            return node
+    return matches[0] if matches else None
+
+
+def find_language_button(nodes):
+    described = [node for node in nodes if is_language_button(node)]
+    for node in described:
+        if node.get("clickable") == "true":
+            return node
+    if described:
+        return described[0]
+    matches = []
+    for node in nodes:
+        if node.get("clickable") != "true" or node.get("checkable") == "true":
+            continue
+        texts = [node.get("text") or ""]
+        texts.extend(child.get("text") or "" for child in node.iter("node"))
+        if any(text in LANGUAGE_LABELS for text in texts):
+            matches.append(node)
+    if matches:
+        matches.sort(key=lambda node: int(re.findall(r"\d+", node.get("bounds"))[1]))
+        return matches[0]
+    return None
+
+
+def select_english():
+    deadline = time.monotonic() + 35
+    while time.monotonic() < deadline:
+        nodes = get_nodes()
+        if nodes is None:
+            time.sleep(1)
+            continue
+        if find_text_node(nodes, "Explore offline demo") is not None:
+            return
+        matches = [
+            node
+            for node in nodes
+            if node.get("text") == "English" and not is_language_button(node)
+        ]
+        english = next(
+            (node for node in matches if node.get("clickable") == "true"),
+            matches[0] if matches else None,
+        )
+        if english is not None:
+            tap_node(english)
+        else:
+            button = find_language_button(nodes)
+            if button is not None:
+                tap_node(button)
+        time.sleep(1)
+    raise AssertionError("Could not open the language menu and select English")
+
+
 def tap(label):
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
-        # Read the accessibility tree so the test is independent of screen density.
-        result = adb("shell", "uiautomator", "dump", "/sdcard/preview.xml")
-        if "dumped to" not in result:
-            time.sleep(1)
-            continue
-        view = ET.fromstring(adb("exec-out", "cat", "/sdcard/preview.xml"))
-        for node in view.iter("node"):
-            if node.get("package") == PACKAGE and node.get("text") == label:
-                left, top, right, bottom = map(
-                    int, re.findall(r"\d+", node.get("bounds"))
-                )
-                adb(
-                    "shell",
-                    "input",
-                    "tap",
-                    str((left + right) // 2),
-                    str((top + bottom) // 2),
-                )
+        nodes = get_nodes()
+        if nodes is not None:
+            node = find_text_node(nodes, label)
+            if node is not None:
+                tap_node(node)
                 return
         time.sleep(1)
     raise AssertionError(f"Could not find {label!r} in the preview")
@@ -49,8 +120,7 @@ def main():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/{ACTIVITY}")
-    tap("فارسی")
-    tap("English")
+    select_english()
     tap("Explore offline demo")
     tap("Reminders")
     # In the reminders view the toggle appears before the navigation bar.
