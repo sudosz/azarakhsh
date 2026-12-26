@@ -47,8 +47,9 @@ internal fun Today(
     Panel {
         Box(Modifier.fillMaxWidth().background(colors.surfaceVariant)) {
             val rtl = w.language == Language.FA
+            val darkAppearance = LocalDarkAppearance.current
             Image(
-                painterResource(if (state.light) Res.drawable.daylight else Res.drawable.tehran),
+                painterResource(skylineDrawable(darkAppearance)),
                 null,
                 Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()

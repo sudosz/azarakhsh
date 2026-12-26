@@ -259,9 +259,11 @@ internal fun Settings(
     }
     if (!state.demo) ManageHomes(w, state, update, chooseBill, reminders)
     Panel {
-        Toggle(w.light, state.light) { update(state.copy(light = it)) }
-        if (state.demo)
+        ThemePicker(w, state.theme) { update(state.withTheme(it)) }
+        if (state.demo) {
+            HorizontalDivider(color = colors.outlineVariant)
             Toggle(w.offline, state.offline, w.demoWarning) { update(state.copy(offline = it)) }
+        }
     }
     Text(w.credit.replace("{0}", "sudosz") + " · GPL-3.0-only", color = colors.onSurfaceVariant)
     Text("Vazirmatn · SIL OFL 1.1", color = colors.onSurfaceVariant, fontSize = 13.sp)

@@ -22,7 +22,9 @@ internal val colors
 @Composable
 fun Azarakhsh(platform: Platform, resume: Int = 0) {
     val initial = remember { runCatching { load(platform) } }
-    var state by remember { mutableStateOf(initial.getOrDefault(Household())) }
+    var state by remember {
+        mutableStateOf(initial.getOrDefault(Household(theme = ThemeMode.SYSTEM)))
+    }
     var now by remember { mutableLongStateOf(nowMs()) }
     var tab by remember { mutableIntStateOf(0) }
     var place by remember { mutableIntStateOf(0) }
@@ -104,39 +106,13 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
             delay(15000)
         }
     }
-    val theme =
-        if (state.light)
-            lightColorScheme(
-                secondaryContainer = Color(0xffffe5c1),
-                onSecondaryContainer = Color(0xff683507),
-                primary = Color(0xff884609),
-                onPrimary = Color.White,
-                background = Color(0xfff6f5f1),
-                onBackground = Color(0xff1b1c20),
-                surface = Color.White,
-                onSurface = Color(0xff1b1c20),
-                surfaceVariant = Color(0xffeae7df),
-                onSurfaceVariant = Color(0xff585a63),
-                outlineVariant = Color(0xffe4e3df),
-            )
-        else
-            darkColorScheme(
-                secondaryContainer = Color(0xff49331d),
-                onSecondaryContainer = Color(0xffffc367),
-                primary = Color(0xffffc367),
-                onPrimary = Color(0xff161614),
-                background = Color(0xff101113),
-                onBackground = Color(0xfff6f6f6),
-                surface = Color(0xff1b1d20),
-                onSurface = Color(0xfff6f6f6),
-                surfaceVariant = Color(0xff25282d),
-                onSurfaceVariant = Color(0xffb5b7bd),
-                outlineVariant = Color(0xff303236),
-            )
+    val darkAppearance = resolvedDarkAppearance(state.theme)
+    val theme = appColorScheme(darkAppearance)
     val font = FontFamily(Font(Res.font.vazir_regular), Font(Res.font.vazir_bold, FontWeight.Bold))
     val rtl = state.language == Language.FA
     CompositionLocalProvider(
         LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        LocalDarkAppearance provides darkAppearance,
     ) {
         MaterialTheme(
             colorScheme = theme,

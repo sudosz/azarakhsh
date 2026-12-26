@@ -65,8 +65,9 @@ internal data class Household(
     val offline: Boolean = false,
     val notify: Boolean = false,
     val testAt: Long? = null,
+    val theme: ThemeMode = if (light) ThemeMode.LIGHT else ThemeMode.DARK,
 ) {
-    fun reset() = Household(language, light)
+    fun reset() = Household(language = language, light = light, theme = theme)
 
     fun needsRefresh(now: Long): Boolean =
         !demo &&
@@ -143,7 +144,8 @@ internal fun Feed.stale(now: Long) =
 internal fun nowMs() = Clock.System.now().toEpochMilliseconds()
 
 internal fun load(platform: Platform): Household =
-    platform.read()?.let { Json.decodeFromString<Household>(it) } ?: Household()
+    platform.read()?.let { Json.decodeFromString<Household>(it) }
+        ?: Household(theme = ThemeMode.SYSTEM)
 
 internal fun save(platform: Platform, value: Household) {
     platform.save(Json.encodeToString(value))
