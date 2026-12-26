@@ -308,11 +308,34 @@ internal fun Words.manualWeekday(day: Int): String =
         else -> num(day)
     }
 
+// Presentation order only; persisted weekday identifiers remain ISO 1 (Monday) through 7.
+internal val Words.manualWeekdayOrder: List<Int>
+    get() =
+        when (language) {
+            Language.FA -> listOf(6, 7, 1, 2, 3, 4, 5)
+            Language.EN -> listOf(7, 1, 2, 3, 4, 5, 6)
+            Language.TR -> listOf(1, 2, 3, 4, 5, 6, 7)
+        }
+
+internal fun Words.manualWeekdayShort(day: Int): String =
+    when (day) {
+        1 -> choose("د", "Mo", "Pt")
+        2 -> choose("س", "Tu", "Sa")
+        3 -> choose("چ", "We", "Ça")
+        4 -> choose("پ", "Th", "Pe")
+        5 -> choose("ج", "Fr", "Cu")
+        6 -> choose("ش", "Sa", "Ct")
+        7 -> choose("ی", "Su", "Pa")
+        else -> num(day)
+    }
+
 internal fun Words.manualWeekdays(days: Set<Int>): String {
     val selected = days.filter { it in 1..7 }.toSet()
     if (selected.isEmpty()) return ""
     if (selected == setOf(1, 2, 3, 4, 5, 6, 7)) return manualEveryDay
-    return selected.sorted().joinToString(choose("، ", ", ", ", ")) { manualWeekday(it) }
+    return manualWeekdayOrder
+        .filter { it in selected }
+        .joinToString(choose("، ", ", ", ", ")) { manualWeekday(it) }
 }
 
 internal fun Words.manualClock(minute: Int): String {

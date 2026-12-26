@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1000,49 +1002,34 @@ private fun WeekdayToggles(
     selected: Set<Int>,
     toggle: (Int) -> Unit,
 ) {
-    Column(
+    Row(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        listOf(listOf(1, 2, 3, 4), listOf(5, 6, 7)).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        w.manualWeekdayOrder.forEach { day ->
+            val active = day in selected
+            val shape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier.weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(shape)
+                    .background(if (active) colors.secondaryContainer else colors.surfaceVariant)
+                    .border(1.dp, if (active) colors.primary else Color.Transparent, shape)
+                    .toggleable(value = active, role = Role.Checkbox) { _ -> toggle(day) }
+                    .semantics { contentDescription = w.manualWeekday(day) }
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                row.forEach { day ->
-                    val active = day in selected
-                    val shape = RoundedCornerShape(12.dp)
-                    Box(
-                        Modifier.weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(shape)
-                            .background(
-                                if (active) colors.secondaryContainer else colors.surfaceVariant,
-                            )
-                            .border(
-                                1.dp,
-                                if (active) colors.primary else Color.Transparent,
-                                shape,
-                            )
-                            .toggleable(value = active, role = Role.Checkbox) { _ ->
-                                toggle(day)
-                            }
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            w.manualWeekday(day),
-                            color =
-                                if (active) colors.onSecondaryContainer
-                                else colors.onSurfaceVariant,
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                        )
-                    }
-                }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                Text(
+                    w.manualWeekdayShort(day),
+                    modifier = Modifier.clearAndSetSemantics {},
+                    color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

@@ -22,6 +22,38 @@ class ManualScheduleTest {
     private val now = dayStart(LocalDate(2026, 7, 11)) + 12 * HOUR
 
     @Test
+    fun compactWeekdaysRetainIsoIdentifiersAndLocalizedOrder() {
+        val fa = Words(Language.FA)
+        val en = Words(Language.EN)
+        val tr = Words(Language.TR)
+        assertEquals(listOf(6, 7, 1, 2, 3, 4, 5), fa.manualWeekdayOrder)
+        assertEquals(
+            listOf("ش", "ی", "د", "س", "چ", "پ", "ج"),
+            fa.manualWeekdayOrder.map(fa::manualWeekdayShort),
+        )
+        assertEquals(listOf(7, 1, 2, 3, 4, 5, 6), en.manualWeekdayOrder)
+        assertEquals(
+            listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"),
+            en.manualWeekdayOrder.map(en::manualWeekdayShort),
+        )
+        assertEquals((1..7).toList(), tr.manualWeekdayOrder)
+        for (words in listOf(fa, en, tr)) {
+            assertEquals((1..7).toSet(), words.manualWeekdayOrder.toSet())
+            assertEquals(7, words.manualWeekdayOrder.map(words::manualWeekdayShort).toSet().size)
+            assertTrue(words.manualWeekdayOrder.all { words.manualWeekdayShort(it).length <= 2 })
+            assertTrue(
+                words.manualWeekdayOrder.all {
+                    words.manualWeekday(it) != words.manualWeekdayShort(it)
+                },
+            )
+        }
+        assertEquals("شنبه، یکشنبه، دوشنبه", fa.manualWeekdays(setOf(1, 6, 7)))
+        assertEquals("Sunday, Monday, Saturday", en.manualWeekdays(setOf(1, 6, 7)))
+        assertEquals("جمعه", fa.manualWeekday(5))
+        assertEquals("Friday", en.manualWeekday(5))
+    }
+
+    @Test
     fun weeklyRulesExcludeFridayAndMergeMultipleRules() {
         val schedule =
             ManualSchedule(
