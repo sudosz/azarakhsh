@@ -16,6 +16,8 @@ class AndroidPlatform(
     context: Context,
     private val activity: Activity? = null,
     private val launchNotificationPermission: (() -> Unit)? = null,
+    private val createCalendarFile: ((String, String, (CalendarExportResult) -> Unit) -> Unit)? =
+        null,
 ) : Platform {
     private val appContext = context.applicationContext
     private val prefs = AndroidPrefs.get(appContext)
@@ -33,6 +35,22 @@ class AndroidPlatform(
     override val batteryHintSupported: Boolean = true
 
     override val watchRemindersSupported: Boolean = true
+
+    override val calendarExportSupported: Boolean
+        get() = createCalendarFile != null
+
+    override fun exportCalendar(
+        fileName: String,
+        content: String,
+        result: (CalendarExportResult) -> Unit,
+    ) {
+        val create = createCalendarFile
+        if (create == null) {
+            result(CalendarExportResult.FAILED)
+            return
+        }
+        create(fileName, content, result)
+    }
 
     override val approximate: Boolean
         get() =

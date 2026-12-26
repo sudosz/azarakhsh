@@ -44,6 +44,17 @@ interface Platform {
     val watchRemindersSupported: Boolean
         get() = false
 
+    val calendarExportSupported: Boolean
+        get() = false
+
+    fun exportCalendar(
+        fileName: String,
+        content: String,
+        result: (CalendarExportResult) -> Unit,
+    ) {
+        result(CalendarExportResult.FAILED)
+    }
+
     val approximate: Boolean
         get() = false
 }

@@ -195,7 +195,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                             },
                                         )
                                     1 ->
-                                        CalendarPage(words, state, now) {
+                                        CalendarPage(words, platform, state, now, place) {
                                             place = it
                                             tab = 0
                                         }

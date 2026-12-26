@@ -260,7 +260,14 @@ private fun Locations(
 }
 
 @Composable
-internal fun CalendarPage(w: Words, state: Household, now: Long, select: (Int) -> Unit) {
+internal fun CalendarPage(
+    w: Words,
+    platform: Platform,
+    state: Household,
+    now: Long,
+    index: Int,
+    select: (Int) -> Unit,
+) {
     val first = tehranDate(now)
     var day by remember(first) { mutableStateOf(first) }
     Heading(w.week)
@@ -294,6 +301,88 @@ internal fun CalendarPage(w: Words, state: Household, now: Long, select: (Int) -
         }
     }
     Heading(w.weekday(day) + " · " + w.date(day))
-    Locations(w, state, day, now, -1, select)
+    Locations(w, state, day, now, index, select)
+    if (platform.calendarExportSupported) {
+        CalendarSnapshotExport(w, platform, state, index, now)
+    }
     Text("Asia/Tehran", color = colors.onSurfaceVariant, fontSize = 13.sp)
+}
+
+@Composable
+private fun CalendarSnapshotExport(
+    w: Words,
+    platform: Platform,
+    state: Household,
+    index: Int,
+    now: Long,
+) {
+    val place = state.places.getOrNull(index) ?: return
+    val available = remember(state, index, now) { state.calendarSnapshot(index, now) != null }
+    var exporting by remember(index, place.billId) { mutableStateOf(false) }
+    var outcome by remember(index, place.billId) { mutableStateOf<CalendarExportResult?>(null) }
+    var unavailable by remember(index, place.billId) { mutableStateOf(false) }
+    Panel {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                w.calendarExportTitle.replace("{0}", place.label(w, index)),
+                fontWeight = FontWeight.Bold,
+            )
+            Text(w.calendarExportNote, color = colors.onSurfaceVariant, fontSize = 12.sp)
+            OutlinedButton(
+                onClick = {
+                    val snapshot = runCatching {
+                        state.calendarSnapshot(index, nowMs())
+                    }
+                        .getOrNull()
+                    if (snapshot == null) {
+                        unavailable = true
+                        outcome = null
+                    } else {
+                        unavailable = false
+                        outcome = null
+                        exporting = true
+                        val started = runCatching {
+                            platform.exportCalendar(snapshot.fileName, snapshot.content) { result ->
+                                exporting = false
+                                outcome = result
+                            }
+                        }
+                            .isSuccess
+                        if (!started) {
+                            exporting = false
+                            outcome = CalendarExportResult.FAILED
+                        }
+                    }
+                },
+                enabled = available && !exporting,
+                modifier = Modifier.heightIn(min = 44.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                Text(w.calendarExportAction, fontSize = 13.sp)
+            }
+            val status =
+                when {
+                    outcome == CalendarExportResult.SAVED -> w.calendarExportSaved
+                    outcome == CalendarExportResult.CANCELLED -> w.calendarExportCancelled
+                    outcome == CalendarExportResult.FAILED -> w.calendarExportFailed
+                    unavailable || !available -> w.calendarExportUnavailable
+                    else -> null
+                }
+            if (status != null) {
+                Text(
+                    status,
+                    color =
+                        when {
+                            outcome == CalendarExportResult.FAILED -> colors.error
+                            outcome == CalendarExportResult.SAVED -> colors.primary
+                            else -> colors.onSurfaceVariant
+                        },
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
 }
