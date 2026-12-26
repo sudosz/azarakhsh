@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 
 @Composable
@@ -15,6 +16,7 @@ internal fun ManageHomes(
     update: (Household) -> Unit,
     chooseBill: (Int?) -> Unit,
     reminders: (Int) -> Unit,
+    openManual: (Int?) -> Unit,
 ) {
     val accounts =
         state.places.indices
@@ -31,10 +33,11 @@ internal fun ManageHomes(
     Heading(w.locations)
     Text(w.manageHint, color = colors.onSurfaceVariant)
     state.places.forEachIndexed { index, home ->
-        key(index, home.billId) {
+        key(index, home.billId, home.useManual, home.manualSchedule) {
             val title = home.label(w, index)
             var rename by remember { mutableStateOf(false) }
             var remove by remember { mutableStateOf(false) }
+            var confirmManual by remember { mutableStateOf(false) }
             Panel {
                 Column(
                     Modifier.fillMaxWidth().clickable { reminders(index) }.padding(16.dp, 12.dp),
@@ -42,17 +45,92 @@ internal fun ManageHomes(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        home.billId?.let {
-                            Text("•••• " + w.num(it.takeLast(4)), color = colors.onSurfaceVariant)
+                        if (home.useManual) {
+                            Text(
+                                w.manualTitle,
+                                color = colors.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
-                    home.issue?.let { Text(w.describe(it), color = colors.error, fontSize = 13.sp) }
-                    home.lastBackgroundSync?.let { at ->
+                    home.billId?.let { bill ->
                         Text(
-                            "${w.backgroundSync} · ${w.date(tehranDate(at))} ${w.time(at)}",
+                            "${w.billIdLabel}: \u2068$bill\u2069",
                             color = colors.onSurfaceVariant,
                             fontSize = 13.sp,
                         )
+                    }
+                    if (!home.useManual) {
+                        home.issue?.let {
+                            Text(w.describe(it), color = colors.error, fontSize = 13.sp)
+                        }
+                        home.lastBackgroundSync?.let { at ->
+                            Text(
+                                "${w.backgroundSync} · ${w.date(tehranDate(at))} ${w.time(at)}",
+                                color = colors.onSurfaceVariant,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+                if (home.useManual || home.manualSchedule != null || home.account != null) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (home.useManual || home.manualSchedule != null) {
+                            TextButton(
+                                onClick = { openManual(index) },
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    if (home.manualSchedule == null) w.manualSetUp
+                                    else w.manualEditSchedule,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { openManual(index) },
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    w.manualSetUp,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                        if (!home.useManual && home.manualSchedule != null) {
+                            TextButton(
+                                onClick = { confirmManual = true },
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    w.manualUseConfirm,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        } else if (home.useManual && home.account != null) {
+                            TextButton(
+                                onClick = { update(state.withProviderSchedule(index)) },
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    w.manualUseProvider,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
                     }
                 }
                 HorizontalDivider(color = colors.outlineVariant)
@@ -63,6 +141,30 @@ internal fun ManageHomes(
                         Text(w.remove, color = colors.error)
                     }
                 }
+            }
+            if (confirmManual) {
+                val schedule = home.manualSchedule
+                AlertDialog(
+                    onDismissRequest = { confirmManual = false },
+                    title = { Text(w.manualUseTitle) },
+                    text = { Text(w.manualUseBody) },
+                    confirmButton = {
+                        TextButton(
+                            {
+                                if (schedule != null) {
+                                    update(state.withManualSchedule(index, schedule))
+                                }
+                                confirmManual = false
+                            },
+                            enabled = schedule != null,
+                        ) {
+                            Text(w.manualUseConfirm)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton({ confirmManual = false }) { Text(w.cancel) }
+                    },
+                )
             }
             if (rename) {
                 var name by remember { mutableStateOf(home.name.ifBlank { title }) }
@@ -116,5 +218,11 @@ internal fun ManageHomes(
                     dismissButton = { TextButton({ remove = false }) { Text(w.cancel) } },
                 )
         }
+    }
+    OutlinedButton(
+        onClick = { openManual(null) },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(w.manualAddHome)
     }
 }

@@ -8,6 +8,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.*
@@ -204,12 +209,14 @@ internal fun Reminders(
     index: Int,
     now: Long,
     update: (Household) -> Unit,
+    openManual: (Int?) -> Unit,
 ) {
     val place = state.places[index]
     Heading(w.reminderTitle.replace("{0}", place.label(w, index)))
     if (state.demo) Text(w.demoWarning, color = colors.primary)
     Text(w.prompt)
     ReminderTimes(w, state, index, update)
+    ManualRemindersPanel(w, state, index, place, update, openManual)
     if (!platform.notificationsSupported) {
         Text(w.unsupported)
         return
@@ -221,24 +228,6 @@ internal fun Reminders(
         ) { on ->
             update(state.copy(notify = on, testAt = null))
             if (on && !platform.enabled()) platform.requestNotifications()
-        }
-    }
-    if (platform.watchRemindersSupported) {
-        Panel {
-            Toggle(w.watchRemindersTitle, state.watchReminders, w.watchRemindersNote) { on ->
-                update(state.withWatchReminders(on))
-            }
-        }
-        if (state.watchReminders) {
-            Panel {
-                Toggle(
-                    w.watchMirrorSuppressionTitle,
-                    state.suppressWatchMirroring,
-                    w.watchMirrorSuppressionNote,
-                ) { on ->
-                    update(state.copy(suppressWatchMirroring = on))
-                }
-            }
         }
     }
     if (platform.approximate) Text(w.approximate, color = colors.onSurfaceVariant)
@@ -257,100 +246,236 @@ internal fun Reminders(
         OutlinedButton({ platform.test(w.app, w.testBody) }) { Text(w.test) }
     }
     QuietHours(w, state, index, now, update)
-    Panel {
-        Toggle(w.changeDetailsTitle, place.detailedChangeNotices, w.changeDetailsNote) { on ->
-            update(state.withDetailedChangeNotices(index, on))
-        }
-    }
-    Panel {
-        Toggle(w.endReminderTitle, place.remindAtEnd, w.endReminderNote) { on ->
-            update(state.withEndReminder(index, on))
-        }
-    }
-    Panel {
-        Toggle(w.eveningBriefingTitle, place.eveningBriefing, w.eveningBriefingNote) { on ->
-            update(state.withEveningBriefing(index, on))
-        }
-    }
-    if (platform.reminderStylesSupported) {
-        ReminderStylePicker(w, place.reminderStyle) {
-            update(state.withReminderStyle(index, it))
-        }
-    }
-    if (platform.reminderCountdownSupported) {
+
+    Text(
+        w.advancedRemindersTitle,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    AdvancedSubsection(w, w.advancedAlertsSection) {
         Panel {
-            Toggle(w.countdownTitle, place.showCountdown, w.countdownNote) { on ->
-                update(state.withCountdown(index, on))
+            Toggle(w.changeDetailsTitle, place.detailedChangeNotices, w.changeDetailsNote) { on ->
+                update(state.withDetailedChangeNotices(index, on))
             }
         }
         Panel {
-            Toggle(
-                w.windowCountdownTitle,
-                place.showWindowCountdown,
-                w.windowCountdownNote,
-            ) { on ->
-                update(state.withWindowCountdown(index, on))
+            Toggle(w.endReminderTitle, place.remindAtEnd, w.endReminderNote) { on ->
+                update(state.withEndReminder(index, on))
             }
-            if (place.showWindowCountdown && 0 !in place.offsets) {
+        }
+        Panel {
+            Toggle(w.eveningBriefingTitle, place.eveningBriefing, w.eveningBriefingNote) { on ->
+                update(state.withEveningBriefing(index, on))
+            }
+        }
+    }
+
+    val hasTimingControls =
+        platform.reminderStylesSupported ||
+            platform.reminderCountdownSupported ||
+            platform.reminderSnoozeSupported ||
+            platform.batteryHintSupported
+    if (hasTimingControls) {
+        AdvancedSubsection(w, w.advancedTimingSection) {
+            if (platform.reminderStylesSupported) {
+                ReminderStylePicker(w, place.reminderStyle) {
+                    update(state.withReminderStyle(index, it))
+                }
+            }
+            if (platform.reminderCountdownSupported) {
+                Panel {
+                    Toggle(w.countdownTitle, place.showCountdown, w.countdownNote) { on ->
+                        update(state.withCountdown(index, on))
+                    }
+                }
+                Panel {
+                    Toggle(
+                        w.windowCountdownTitle,
+                        place.showWindowCountdown,
+                        w.windowCountdownNote,
+                    ) { on ->
+                        update(state.withWindowCountdown(index, on))
+                    }
+                    if (place.showWindowCountdown && 0 !in place.offsets) {
+                        Text(
+                            w.windowCountdownNeedsZero,
+                            color = colors.error,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        )
+                    }
+                }
+            }
+            if (platform.reminderSnoozeSupported) {
+                Panel {
+                    Toggle(w.snoozeTitle, place.allowSnooze, w.snoozeNote) { on ->
+                        update(state.withSnooze(index, on))
+                    }
+                }
+            }
+            if (platform.batteryHintSupported) {
+                Panel {
+                    Toggle(w.batteryHintTitle, place.batteryHint, w.batteryHintNote) { on ->
+                        update(state.withBatteryHint(index, on))
+                    }
+                }
+            }
+        }
+    }
+
+    val providerActive = place.account != null && !place.useManual
+    val showIntegrations = platform.taskerEventSupported && !state.demo && providerActive
+    val showTasker =
+        platform.taskerEventSupported && !state.demo && !state.offline && providerActive
+    val showEscalation =
+        platform.finalEscalationSupported && !state.demo && !state.offline && providerActive
+    val hasAutomationControls =
+        platform.watchRemindersSupported || showIntegrations || showTasker || showEscalation
+    if (hasAutomationControls) {
+        AdvancedSubsection(w, w.advancedAutomationSection) {
+            if (platform.watchRemindersSupported) {
+                Panel {
+                    Toggle(w.watchRemindersTitle, state.watchReminders, w.watchRemindersNote) { on
+                        ->
+                        update(state.withWatchReminders(on))
+                    }
+                }
+                if (state.watchReminders) {
+                    Panel {
+                        Toggle(
+                            w.watchMirrorSuppressionTitle,
+                            state.suppressWatchMirroring,
+                            w.watchMirrorSuppressionNote,
+                        ) { on ->
+                            update(state.copy(suppressWatchMirroring = on))
+                        }
+                    }
+                }
+            }
+            if (showIntegrations) {
+                IntegrationPanel(w, state, index, update)
+            }
+            if (showTasker) {
+                Panel {
+                    Toggle(w.taskerEventTitle, place.taskerEvent, w.taskerEventNote) { on ->
+                        update(state.withTaskerEvent(index, on))
+                    }
+                }
+            }
+            if (showEscalation) {
+                Panel {
+                    Toggle(
+                        w.finalEscalationTitle,
+                        place.finalEscalation,
+                        w.finalEscalationNote,
+                    ) { on ->
+                        update(state.withFinalEscalation(index, on))
+                    }
+                }
+                if (place.finalEscalation) {
+                    Panel {
+                        Toggle(w.finalAlarmTitle, place.finalAlarm, w.finalAlarmNote) { on ->
+                            update(state.withFinalAlarm(index, on))
+                        }
+                        if (place.finalAlarm && place.showCountdown) {
+                            Text(
+                                w.finalAlarmCountdownConflict,
+                                color = colors.error,
+                                fontSize = 12.sp,
+                                modifier =
+                                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                            )
+                        }
+                    }
+                    FinalEscalationReady(w, platform, state, index, now)
+                }
+            }
+        }
+    }
+    ReminderHealth(w, platform, state, index, now)
+}
+
+@Composable
+private fun ManualRemindersPanel(
+    w: Words,
+    state: Household,
+    index: Int,
+    place: Place,
+    update: (Household) -> Unit,
+    openManual: (Int?) -> Unit,
+) {
+    if (!place.useManual && place.manualSchedule == null) return
+    Panel {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(w.manualTitle, fontWeight = FontWeight.Bold)
+            if (place.useManual) {
+                Toggle(
+                    w.manualRemindersTitle,
+                    place.manualReminders,
+                    w.manualRemindersNote,
+                ) { on ->
+                    update(state.withManualReminders(index, on))
+                }
+            }
+            OutlinedButton(
+                onClick = { openManual(index) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
                 Text(
-                    w.windowCountdownNeedsZero,
-                    color = colors.error,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    if (place.manualSchedule == null) w.manualSetUp else w.manualEditSchedule,
                 )
             }
         }
     }
-    if (platform.reminderSnoozeSupported) {
-        Panel {
-            Toggle(w.snoozeTitle, place.allowSnooze, w.snoozeNote) { on ->
-                update(state.withSnooze(index, on))
-            }
-        }
-    }
-    if (platform.batteryHintSupported) {
-        Panel {
-            Toggle(w.batteryHintTitle, place.batteryHint, w.batteryHintNote) { on ->
-                update(state.withBatteryHint(index, on))
-            }
-        }
-    }
-    if (platform.taskerEventSupported && !state.demo && place.account != null) {
-        IntegrationPanel(w, state, index, update)
-    }
-    if (platform.taskerEventSupported && !state.demo && !state.offline && place.account != null) {
-        Panel {
-            Toggle(w.taskerEventTitle, place.taskerEvent, w.taskerEventNote) { on ->
-                update(state.withTaskerEvent(index, on))
-            }
-        }
-    }
-    if (
-        platform.finalEscalationSupported && !state.demo && !state.offline && place.account != null
-    ) {
-        Panel {
-            Toggle(w.finalEscalationTitle, place.finalEscalation, w.finalEscalationNote) { on ->
-                update(state.withFinalEscalation(index, on))
-            }
-        }
-        if (place.finalEscalation) {
-            Panel {
-                Toggle(w.finalAlarmTitle, place.finalAlarm, w.finalAlarmNote) { on ->
-                    update(state.withFinalAlarm(index, on))
+}
+
+@Composable
+private fun AdvancedSubsection(
+    w: Words,
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Panel {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        onClickLabel = if (expanded) w.advancedCollapse else w.advancedExpand,
+                    ) {
+                        expanded = !expanded
+                    }
+                    .semantics {
+                        role = Role.Button
+                        stateDescription = if (expanded) w.advancedExpanded else w.advancedCollapsed
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.Bold)
                 }
-                if (place.finalAlarm && place.showCountdown) {
-                    Text(
-                        w.finalAlarmCountdownConflict,
-                        color = colors.error,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    )
-                }
+                Text(
+                    if (expanded) "▾" else "▸",
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
-            FinalEscalationReady(w, platform, state, index, now)
+            if (expanded) {
+                HorizontalDivider(color = colors.outlineVariant)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+            }
         }
     }
-    ReminderHealth(w, platform, state, index, now)
 }
 
 @Composable
@@ -417,6 +542,7 @@ internal fun Settings(
     chooseBill: (Int?) -> Unit,
     reminders: (Int) -> Unit,
     clear: () -> Unit,
+    openManual: (Int?) -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
     Heading(w.settings)
@@ -424,7 +550,7 @@ internal fun Settings(
         Text(w.languageTitle, Modifier.weight(1f))
         LanguageMenu(w) { update(state.copy(language = it)) }
     }
-    if (!state.demo) ManageHomes(w, state, update, chooseBill, reminders)
+    if (!state.demo) ManageHomes(w, state, update, chooseBill, reminders, openManual)
     Panel {
         ThemePicker(w, state.theme) { update(state.withTheme(it)) }
         if (state.demo) {

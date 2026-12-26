@@ -19,6 +19,8 @@ import org.jetbrains.compose.resources.*
 internal val colors
     @Composable get() = MaterialTheme.colorScheme
 
+private data class ManualEditorTarget(val index: Int?)
+
 @Composable
 fun Azarakhsh(platform: Platform, resume: Int = 0) {
     val initial = remember { runCatching { load(platform) } }
@@ -32,6 +34,8 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     var accountIndex by remember { mutableStateOf<Int?>(null) }
     var reconnect by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(initial.isFailure) }
+    var manualEditor by remember { mutableStateOf<ManualEditorTarget?>(null) }
+    var pendingManualUse by remember { mutableStateOf<Pair<Int, ManualSchedule>?>(null) }
     val words = Words(state.language)
     val scope = rememberCoroutineScope()
     fun set(value: Household) {
@@ -44,6 +48,8 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                 tab = 0
                 reconnect = false
                 accountIndex = null
+                manualEditor = null
+                pendingManualUse = null
             }
         } catch (e: Exception) {
             error = true
@@ -58,7 +64,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                     state.copy(
                         places =
                             state.places.mapIndexed { i, p ->
-                                if (i == 2 || state.offline) p
+                                if (i == 2 || state.offline || p.useManual) p
                                 else
                                     p.copy(
                                         feed =
@@ -132,104 +138,183 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                 ),
         ) {
             Surface(Modifier.fillMaxSize(), color = colors.background) {
-                Column(
-                    Modifier.safeDrawingPadding().imePadding(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val selected = state.places.getOrNull(place)
-                    val ready = selected != null && !reconnect
-                    key(tab, ready) {
-                        val scroll = rememberScrollState()
-                        Column(
-                            Modifier.weight(1f)
-                                .widthIn(max = 520.dp)
-                                .fillMaxWidth()
-                                .verticalScroll(scroll)
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Header(words, now, state.demo, ready) { set(state.copy(language = it)) }
-                            if (error) Text(words.invalid, color = colors.error)
-                            if (!ready) {
-                                SignIn(
-                                    words,
-                                    platform.canConnect,
-                                    reconnect,
-                                    { reconnect = false },
-                                    accountIndex?.let { state.places.getOrNull(it)?.account },
-                                    { set(state.simulate(nowMs())) },
-                                    state.places,
-                                    { connected ->
-                                        val current = runCatching { load(platform) }.getOrNull()
-                                        if (current == null) {
-                                            error = true
-                                            return@SignIn
+                val editorTarget = manualEditor
+                if (editorTarget != null) {
+                    val editorPlace = editorTarget.index?.let { state.places.getOrNull(it) }
+                    val initial = editorPlace?.manualSchedule ?: ManualSchedule()
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                        key(editorTarget.index == null, editorTarget.index) {
+                            ManualEditor(
+                                w = words,
+                                initial = initial,
+                                onSave = { schedule ->
+                                    val index = editorTarget.index
+                                    if (index == null) {
+                                        val next = state.addManualHome("", schedule)
+                                        if (next !== state) {
+                                            set(next)
+                                            place = next.places.lastIndex
+                                            tab = 0
+                                            manualEditor = null
                                         }
-                                        set(current.withHomes(connected))
-                                        if (error) return@SignIn
-                                        place =
-                                            state.places
-                                                .indexOfFirst {
-                                                    it.billId == connected.first().billId
-                                                }
-                                                .coerceAtLeast(0)
-                                        tab = 0
-                                        reconnect = false
+                                    } else {
+                                        val currentPlace = state.places.getOrNull(index)
+                                        if (currentPlace == null) {
+                                            manualEditor = null
+                                        } else if (!currentPlace.useManual) {
+                                            pendingManualUse = index to schedule
+                                        } else {
+                                            set(state.withManualSchedule(index, schedule))
+                                            place = index
+                                            manualEditor = null
+                                        }
+                                    }
+                                },
+                                onCancel = {
+                                    manualEditor = null
+                                    pendingManualUse = null
+                                },
+                            )
+                        }
+                    }
+                    val pending = pendingManualUse
+                    if (pending != null) {
+                        AlertDialog(
+                            onDismissRequest = { pendingManualUse = null },
+                            title = { Text(words.manualUseTitle) },
+                            text = { Text(words.manualUseBody) },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        val applied =
+                                            state.withManualSchedule(pending.first, pending.second)
+                                        if (applied !== state) {
+                                            set(applied)
+                                            place = pending.first
+                                        }
+                                        pendingManualUse = null
+                                        manualEditor = null
                                     },
-                                )
-                            } else {
-                                when (tab) {
-                                    0 ->
-                                        Today(
-                                            words,
-                                            state,
-                                            now,
-                                            place,
-                                            busy,
-                                            { scope.launch { check(selected?.billId) } },
-                                            { tab = it },
-                                            { place = it },
-                                            {
-                                                accountIndex = null
-                                                reconnect = true
-                                            },
-                                        )
-                                    1 ->
-                                        CalendarPage(
-                                            words,
-                                            platform,
-                                            state,
-                                            now,
-                                            place,
-                                            ::set,
-                                        ) {
-                                            place = it
+                                ) {
+                                    Text(words.manualUseConfirm)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingManualUse = null }) {
+                                    Text(words.cancel)
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Column(
+                        Modifier.safeDrawingPadding().imePadding(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val selected = state.places.getOrNull(place)
+                        val ready = selected != null && !reconnect
+                        key(tab, ready) {
+                            val scroll = rememberScrollState()
+                            Column(
+                                Modifier.weight(1f)
+                                    .widthIn(max = 520.dp)
+                                    .fillMaxWidth()
+                                    .verticalScroll(scroll)
+                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Header(words, now, state.demo, ready) {
+                                    set(state.copy(language = it))
+                                }
+                                if (error) Text(words.invalid, color = colors.error)
+                                if (!ready) {
+                                    SignIn(
+                                        words,
+                                        platform.canConnect,
+                                        reconnect,
+                                        { reconnect = false },
+                                        accountIndex?.let { state.places.getOrNull(it)?.account },
+                                        { set(state.simulate(nowMs())) },
+                                        state.places,
+                                        { connected ->
+                                            val current = runCatching { load(platform) }.getOrNull()
+                                            if (current == null) {
+                                                error = true
+                                                return@SignIn
+                                            }
+                                            set(current.withHomes(connected))
+                                            if (error) return@SignIn
+                                            place =
+                                                state.places
+                                                    .indexOfFirst {
+                                                        it.billId == connected.first().billId
+                                                    }
+                                                    .coerceAtLeast(0)
                                             tab = 0
-                                        }
-                                    2 -> Reminders(words, platform, state, place, now, ::set)
-                                    3 ->
-                                        Settings(
-                                            words,
-                                            state,
-                                            ::set,
-                                            {
-                                                accountIndex = it
-                                                reconnect = true
-                                            },
-                                            {
+                                            reconnect = false
+                                        },
+                                    )
+                                } else {
+                                    when (tab) {
+                                        0 ->
+                                            Today(
+                                                words,
+                                                state,
+                                                now,
+                                                place,
+                                                busy,
+                                                { scope.launch { check(selected?.billId) } },
+                                                { tab = it },
+                                                { place = it },
+                                                {
+                                                    accountIndex = null
+                                                    reconnect = true
+                                                },
+                                            )
+                                        1 ->
+                                            CalendarPage(
+                                                words,
+                                                platform,
+                                                state,
+                                                now,
+                                                place,
+                                                ::set,
+                                            ) {
                                                 place = it
-                                                tab = 2
-                                            },
-                                        ) {
-                                            set(state.reset())
-                                            tab = 0
-                                            place = 0
-                                        }
+                                                tab = 0
+                                            }
+                                        2 ->
+                                            Reminders(words, platform, state, place, now, ::set) {
+                                                manualEditor = ManualEditorTarget(it)
+                                            }
+                                        3 ->
+                                            Settings(
+                                                w = words,
+                                                state = state,
+                                                update = ::set,
+                                                chooseBill = {
+                                                    accountIndex = it
+                                                    reconnect = true
+                                                },
+                                                reminders = {
+                                                    place = it
+                                                    tab = 2
+                                                },
+                                                clear = {
+                                                    set(state.reset())
+                                                    tab = 0
+                                                    place = 0
+                                                },
+                                                openManual = {
+                                                    manualEditor = ManualEditorTarget(it)
+                                                },
+                                            )
+                                    }
                                 }
                             }
                         }
+                        if (ready) Tabs(words, tab) { tab = it }
                     }
-                    if (ready) Tabs(words, tab) { tab = it }
                 }
             }
         }
