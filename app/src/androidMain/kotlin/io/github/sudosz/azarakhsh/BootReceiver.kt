@@ -29,6 +29,7 @@ class BootReceiver : BroadcastReceiver() {
 
     private fun refreshCachedAlarms(context: Context) {
         runCatching { refresh(AndroidPlatform(context)) }
+        runCatching { SnoozeScheduler.restore(context) }
     }
 
     private companion object {

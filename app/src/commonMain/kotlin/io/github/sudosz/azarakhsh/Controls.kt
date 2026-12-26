@@ -251,6 +251,13 @@ internal fun Reminders(
             }
         }
     }
+    if (platform.reminderSnoozeSupported) {
+        Panel {
+            Toggle(w.snoozeTitle, place.allowSnooze, w.snoozeNote) { on ->
+                update(state.withSnooze(index, on))
+            }
+        }
+    }
     ReminderHealth(w, platform, state, index, now)
 }
 

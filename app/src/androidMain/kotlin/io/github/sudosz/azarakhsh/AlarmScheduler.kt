@@ -12,6 +12,7 @@ internal data class DeliveredReminder(
     val alert: Alert,
     val style: ReminderStyle,
     val countdownTarget: Long?,
+    val snoozeLabel: String?,
 )
 
 internal object AlarmScheduler {
@@ -27,6 +28,7 @@ internal object AlarmScheduler {
         val now = System.currentTimeMillis()
         val state = runCatching { load(AndroidPlatform(appContext)) }.getOrNull()
         Notifications.reconcileCountdowns(appContext, state, now)
+        if (state != null) SnoozeScheduler.reconcile(appContext, state, now)
         val upcoming = alerts.filter { it.at >= now }.distinctBy { it.id }
         if (previous.isEmpty() && upcoming.isEmpty()) return
         val recovered = if (previous.any { it.at < now }) state else null
@@ -46,11 +48,18 @@ internal object AlarmScheduler {
         AlarmStore.save(appContext, upcoming)
         // Consume under the same lock as deliver() so a queued broadcast cannot post twice.
         due.forEach { alert ->
+            val snooze =
+                if (recovered != null && recovered.canOfferSnooze(alert, now)) {
+                    Words(recovered.language).snoozeAction
+                } else {
+                    null
+                }
             Notifications.postReminder(
                 appContext,
                 alert,
                 recovered?.reminderStyleForAlert(alert.id) ?: ReminderStyle.NORMAL,
                 recovered?.countdownTarget(alert, now),
+                snooze,
             )
         }
     }
@@ -69,10 +78,17 @@ internal object AlarmScheduler {
                 .alerts(at)
                 .firstOrNull { it.id == id && it.at == at }
                 ?.let { alert ->
+                    val snooze =
+                        if (state.canOfferSnooze(alert, now)) {
+                            Words(state.language).snoozeAction
+                        } else {
+                            null
+                        }
                     DeliveredReminder(
                         alert,
                         state.reminderStyleForAlert(alert.id),
                         state.countdownTarget(alert, now),
+                        snooze,
                     )
                 }
         }
@@ -80,7 +96,7 @@ internal object AlarmScheduler {
     }
 
     @SuppressLint("ScheduleExactAlarm")
-    private fun setAlarm(
+    internal fun setAlarm(
         alarmManager: AlarmManager,
         triggerAt: Long,
         pendingIntent: PendingIntent,

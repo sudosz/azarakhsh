@@ -48,6 +48,7 @@ internal object Notifications {
         alert: Alert,
         style: ReminderStyle,
         countdownTarget: Long? = null,
+        snoozeLabel: String? = null,
     ) {
         if (!enabled(context)) return
         val channel = ensureChannel(context, style)
@@ -64,6 +65,7 @@ internal object Notifications {
                 alert = alert,
                 countdownTarget = countdownTarget,
                 now = now,
+                snoozeLabel = snoozeLabel,
             )
         runCatching {
             NotificationManagerCompat.from(context)
@@ -88,6 +90,12 @@ internal object Notifications {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(TAG_TEST, TEST_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancelReminder(context: Context, alertId: String) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(TAG_REMINDER, notificationId(alertId))
         }
     }
 
@@ -190,6 +198,7 @@ internal object Notifications {
         alert: Alert? = null,
         countdownTarget: Long? = null,
         now: Long = whenMillis,
+        snoozeLabel: String? = null,
     ): Notification {
         val timer =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && alert != null) {
@@ -250,6 +259,19 @@ internal object Notifications {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                     builder.setDefaults(0).setSound(null).setVibrate(VIBRATION_PATTERN)
                 }
+            }
+        }
+        if (snoozeLabel != null && alert != null) {
+            val snooze =
+                SnoozeIntents.pendingIntent(
+                    context,
+                    SnoozeReceiver.ACTION_SNOOZE,
+                    alert.id,
+                    alert.at,
+                    PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            if (snooze != null) {
+                builder.addAction(R.drawable.ic_notification, snoozeLabel, snooze)
             }
         }
         return builder.build()

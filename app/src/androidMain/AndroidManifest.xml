@@ -34,6 +34,10 @@
             android:exported="false" />
 
         <receiver
+            android:name="io.github.sudosz.azarakhsh.SnoozeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="io.github.sudosz.azarakhsh.BootReceiver"
             android:enabled="true"
             android:exported="true">

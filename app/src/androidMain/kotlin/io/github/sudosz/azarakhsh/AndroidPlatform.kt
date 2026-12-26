@@ -28,6 +28,8 @@ class AndroidPlatform(
     override val reminderCountdownSupported: Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
+    override val reminderSnoozeSupported: Boolean = true
+
     override val approximate: Boolean
         get() =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&

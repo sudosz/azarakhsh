@@ -15,6 +15,7 @@ class AlarmReceiver : BroadcastReceiver() {
             delivered.alert,
             delivered.style,
             delivered.countdownTarget,
+            delivered.snoozeLabel,
         )
     }
 }
