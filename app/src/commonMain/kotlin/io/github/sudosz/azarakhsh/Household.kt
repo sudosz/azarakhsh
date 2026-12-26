@@ -41,6 +41,9 @@ interface Platform {
     val batteryHintSupported: Boolean
         get() = false
 
+    val watchRemindersSupported: Boolean
+        get() = false
+
     val approximate: Boolean
         get() = false
 }
@@ -83,6 +86,7 @@ internal data class Household(
     val demo: Boolean = false,
     val offline: Boolean = false,
     val notify: Boolean = false,
+    val watchReminders: Boolean = false,
     val testAt: Long? = null,
     val theme: ThemeMode = if (light) ThemeMode.LIGHT else ThemeMode.DARK,
 ) {
@@ -381,11 +385,11 @@ private fun Household.watchEntry(now: Long): WatchEntry? {
 
 internal fun Household.watchHome(now: Long): Place? = watchEntry(now)?.place
 
-fun watchSummary(platform: Platform): String {
-    val state = load(platform)
+fun watchSummary(platform: Platform): String = watchSummary(load(platform), nowMs())
+
+internal fun watchSummary(state: Household, now: Long): String {
     if (state.places.isEmpty()) return ""
     val words = Words(state.language)
-    val now = nowMs()
     val chosen = state.watchEntry(now) ?: return ""
     val schedule = chosen.place.feed.schedule ?: return words.noSchedule
     val stale = state.offline || chosen.place.feed.stale(now)

@@ -60,4 +60,5 @@ dependencies {
     implementation("androidx.compose.ui:ui:1.8.2")
     implementation("androidx.wear.compose:compose-material:1.5.6")
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    testImplementation("junit:junit:4.13.2")
 }

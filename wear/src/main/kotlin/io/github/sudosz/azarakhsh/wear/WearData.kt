@@ -5,35 +5,19 @@ import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataItemBuffer
+import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
-
-data class WatchState(
-    val summary: String? = null,
-    val timestamp: Long = 0L,
-) {
-    val hasMessage: Boolean
-        get() = timestamp > 0L
-
-    val hasSummary: Boolean
-        get() = hasMessage && !summary.isNullOrBlank()
-
-    fun merge(newer: WatchState): WatchState =
-        when {
-            !newer.hasMessage -> this
-            !hasMessage || newer.timestamp >= timestamp -> newer
-            else -> this
-        }
-}
-
-internal data class EventsResult(
-    val newest: WatchState?,
-    val deleted: Boolean,
-)
 
 internal object WearData {
     const val PATH = "/azarakhsh/summary"
     private const val KEY_SUMMARY = "summary"
     private const val KEY_TIMESTAMP = "timestamp"
+    private const val KEY_REMINDER_VERSION = "reminderVersion"
+    private const val KEY_REMINDER_ENABLED = "reminderEnabled"
+    private const val KEY_REMINDER_LANGUAGE = "reminderLanguage"
+    private const val KEY_REMINDER_SAMPLE = "reminderSample"
+    private const val KEY_REMINDER_TIMES = "reminderTimes"
+    private const val KEY_REMINDER_KINDS = "reminderKinds"
 
     fun fromItem(item: DataItem): WatchState? = runCatching {
         val map = DataMapItem.fromDataItem(item).dataMap
@@ -41,10 +25,52 @@ internal object WearData {
         if (timestamp <= 0L) {
             null
         } else {
-            WatchState(summary = map.getString(KEY_SUMMARY) ?: "", timestamp = timestamp)
+            WatchState(
+                summary = map.getString(KEY_SUMMARY) ?: "",
+                timestamp = timestamp,
+                plan = parsePlan(map),
+            )
         }
     }
         .getOrNull()
+
+    private fun parsePlan(map: DataMap): WearReminderPlan {
+        if (!map.containsKey(KEY_REMINDER_VERSION)) return WearReminderPlan.DISABLED
+        return runCatching {
+                val version = map.getInt(KEY_REMINDER_VERSION)
+                val enabled =
+                    map.containsKey(KEY_REMINDER_ENABLED) && map.getBoolean(KEY_REMINDER_ENABLED)
+                val language =
+                    if (map.containsKey(KEY_REMINDER_LANGUAGE)) {
+                        map.getString(KEY_REMINDER_LANGUAGE)
+                    } else {
+                        null
+                    }
+                val sample =
+                    map.containsKey(KEY_REMINDER_SAMPLE) && map.getBoolean(KEY_REMINDER_SAMPLE)
+                val times =
+                    if (map.containsKey(KEY_REMINDER_TIMES)) {
+                        map.getLongArray(KEY_REMINDER_TIMES)
+                    } else {
+                        null
+                    }
+                val kinds =
+                    if (map.containsKey(KEY_REMINDER_KINDS)) {
+                        map.getIntegerArrayList(KEY_REMINDER_KINDS)?.toList()
+                    } else {
+                        null
+                    }
+                WearReminderPlan.fromPayload(
+                    version = version,
+                    enabled = enabled,
+                    language = language,
+                    sample = sample,
+                    times = times,
+                    kinds = kinds,
+                ) ?: WearReminderPlan.DISABLED
+            }
+            .getOrDefault(WearReminderPlan.DISABLED)
+    }
 
     fun newest(items: DataItemBuffer): WatchState? {
         var newest: WatchState? = null

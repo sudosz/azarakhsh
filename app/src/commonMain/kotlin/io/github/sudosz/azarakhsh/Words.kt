@@ -368,4 +368,20 @@ internal class Words(val language: Language) {
                 "Could not access local storage.",
                 "Kayıtlı veriler okunamadı.",
             )
+
+    val watchRemindersTitle
+        get() =
+            choose(
+                "یادآوری‌های ساعت هوشمند",
+                "Watch reminders",
+                "Akıllı saat hatırlatıcıları",
+            )
+
+    val watchRemindersNote
+        get() =
+            choose(
+                "فقط زمان‌های یادآوری آینده را به ساعت Wear OS جفت‌شده می‌فرستد تا ساعت بدون نام یا شناسه و بدون گوشی، یادآوری محلی نشان دهد. یادآوری‌های گوشی باید روشن بمانند و ساعت باید اجازهٔ اعلان بدهد. در حالت مستقل، اگر اعلان‌های گوشی هم به ساعت برسند، ممکن است هر یادآوری دو بار دیده شود.",
+                "Sends only future reminder times to your paired Wear OS watch so it can alert locally offline, without names or IDs. Keep phone reminders on and allow notifications on the watch. Independent alerts can appear twice if phone notifications are also mirrored to the watch.",
+                "Yalnızca gelecekteki hatırlatma zamanlarını eşleştirilmiş Wear OS saatinize gönderir; saat ad veya kimlik olmadan çevrimdışı yerel uyarı verebilir. Telefon hatırlatıcıları açık kalmalı ve saatte bildirimlere izin verilmelidir. Telefon bildirimleri de saate yansıtılıyorsa bağımsız uyarılar iki kez görünebilir.",
+            )
 }

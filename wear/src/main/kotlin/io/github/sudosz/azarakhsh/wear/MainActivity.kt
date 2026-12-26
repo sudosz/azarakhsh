@@ -1,20 +1,29 @@
 package io.github.sudosz.azarakhsh.wear
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -23,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,15 +41,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Switch
 import androidx.wear.compose.material.Text
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.Wearable
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.delay
 
 private const val STALE_AFTER_MS = 3 * 60 * 60 * 1000L
@@ -51,6 +66,7 @@ private val Amber = Color(0xFFFFC367)
 private val Muted = Color(0xFFA9AAB2)
 private val StaleText = Color(0xFFFFD18A)
 private val StaleBackground = Color(0xFF3A2A12)
+private val PanelBackground = Color(0xFF22242A)
 
 private val HeaderStyle =
     TextStyle(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
@@ -80,10 +96,33 @@ class MainActivity : ComponentActivity() {
 private fun WearRoot() {
     val context = LocalContext.current.applicationContext
     val handler = remember { Handler(Looper.getMainLooper()) }
-    var state by remember { mutableStateOf(WatchState()) }
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var state by remember {
+        mutableStateOf(
+            runCatching { WearReminderStore.watchState(context) }.getOrDefault(WatchState()),
+        )
+    }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var consent by remember {
+        mutableStateOf(runCatching { WearReminderStore.consent(context) }.getOrDefault(false))
+    }
+    var notificationsAllowed by remember {
+        mutableStateOf(
+            runCatching { WearReminderStore.notificationsEnabled(context) }.getOrDefault(false),
+        )
+    }
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationsAllowed =
+                runCatching { WearReminderStore.notificationsEnabled(context) }.getOrDefault(false)
+            if (granted) {
+                consent = true
+                runCatching { WearReminderStore.setConsent(context, true) }
+            }
+            now = System.currentTimeMillis()
+        }
 
     LaunchedEffect(Unit) {
+        runCatching { WearReminderStore.ensureScheduled(context, System.currentTimeMillis()) }
         while (true) {
             delay(AGE_TICK_MS)
             now = System.currentTimeMillis()
@@ -102,13 +141,23 @@ private fun WearRoot() {
                 }
             val changed = result.newest
             handler.post {
-                state =
+                val at = System.currentTimeMillis()
+                runCatching {
                     when {
-                        changed != null -> state.merge(changed)
-                        result.deleted -> WatchState()
-                        else -> state
+                        changed != null -> WearReminderStore.applyState(context, changed, at)
+                        result.deleted -> WearReminderStore.clear(context)
                     }
-                now = System.currentTimeMillis()
+                }
+                state =
+                    if (changed == null && result.deleted) {
+                        WearReminderStore.watchState(context)
+                    } else {
+                        runCatching { WearReminderStore.watchState(context) }.getOrDefault(state)
+                    }
+                notificationsAllowed =
+                    runCatching { WearReminderStore.notificationsEnabled(context) }
+                        .getOrDefault(notificationsAllowed)
+                now = at
             }
         }
         val client = runCatching { Wearable.getDataClient(context) }.getOrNull()
@@ -116,8 +165,11 @@ private fun WearRoot() {
             runCatching { client.addListener(listener) }
             WearData.load(client) { loaded ->
                 handler.post {
-                    state = state.merge(loaded)
-                    now = System.currentTimeMillis()
+                    val at = System.currentTimeMillis()
+                    runCatching { WearReminderStore.applyState(context, loaded, at) }
+                    state =
+                        runCatching { WearReminderStore.watchState(context) }.getOrDefault(state)
+                    now = at
                 }
             }
         }
@@ -128,11 +180,46 @@ private fun WearRoot() {
         }
     }
 
-    WearSummary(state = state, now = now)
+    val toggle: (Boolean) -> Unit = { on ->
+        if (!on) {
+            consent = false
+            runCatching { WearReminderStore.setConsent(context, false) }
+            notificationsAllowed =
+                runCatching { WearReminderStore.notificationsEnabled(context) }.getOrDefault(false)
+        } else if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            consent = true
+            runCatching { WearReminderStore.setConsent(context, true) }
+            notificationsAllowed =
+                runCatching { WearReminderStore.notificationsEnabled(context) }.getOrDefault(false)
+        }
+        now = System.currentTimeMillis()
+    }
+
+    WearScreen(
+        state = state,
+        now = now,
+        consent = consent,
+        notificationsAllowed = notificationsAllowed,
+        onToggle = toggle,
+    )
 }
 
 @Composable
-private fun WearSummary(state: WatchState, now: Long) {
+private fun WearScreen(
+    state: WatchState,
+    now: Long,
+    consent: Boolean,
+    notificationsAllowed: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
     val stale = state.hasMessage && now - state.timestamp >= STALE_AFTER_MS
 
     MaterialTheme {
@@ -205,9 +292,90 @@ private fun WearSummary(state: WatchState, now: Long) {
                         }
                     }
                 }
+
+                Spacer(Modifier.height(8.dp))
+                WearReminderPanel(
+                    state = state,
+                    now = now,
+                    consent = consent,
+                    notificationsAllowed = notificationsAllowed,
+                    onToggle = onToggle,
+                )
             }
         }
     }
+}
+
+@Composable
+private fun WearReminderPanel(
+    state: WatchState,
+    now: Long,
+    consent: Boolean,
+    notificationsAllowed: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val active =
+        if (state.plan.enabled) state.plan.reminders.filter { it.at > now } else emptyList()
+    val status =
+        when {
+            !consent -> null
+            !notificationsAllowed -> stringResource(R.string.wear_reminders_permission)
+            !state.hasMessage -> stringResource(R.string.wear_reminders_waiting)
+            !state.plan.enabled -> stringResource(R.string.wear_reminders_phone_off)
+            active.isEmpty() -> stringResource(R.string.wear_reminders_none)
+            else ->
+                stringResource(
+                    R.string.wear_reminders_next,
+                    formatWatchTime(LocalContext.current, active.first().at),
+                )
+        }
+
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(PanelBackground, RoundedCornerShape(18.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .toggleable(value = consent, role = Role.Switch, onValueChange = onToggle)
+                    .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.wear_reminders_title),
+                color = Ink,
+                style =
+                    TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = consent, onCheckedChange = null)
+        }
+        Text(
+            text = stringResource(R.string.wear_reminders_note),
+            color = Muted,
+            style = LabelStyle,
+            textAlign = TextAlign.Center,
+        )
+        if (status != null) {
+            Text(
+                text = status,
+                color = if (!notificationsAllowed) StaleText else Amber,
+                style = LabelStyle,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+private fun formatWatchTime(context: Context, at: Long): String {
+    val locale = context.resources.configuration.locales[0]
+    val date = DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(at))
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(at))
+    return "$date $time"
 }
 
 @Composable

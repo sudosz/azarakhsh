@@ -223,6 +223,13 @@ internal fun Reminders(
             if (on && !platform.enabled()) platform.requestNotifications()
         }
     }
+    if (platform.watchRemindersSupported) {
+        Panel {
+            Toggle(w.watchRemindersTitle, state.watchReminders, w.watchRemindersNote) { on ->
+                update(state.copy(watchReminders = on))
+            }
+        }
+    }
     if (platform.approximate) Text(w.approximate, color = colors.onSurfaceVariant)
     if (!platform.enabled()) {
         OutlinedButton(platform::requestNotifications) { Text(w.enable) }

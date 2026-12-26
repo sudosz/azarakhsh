@@ -11,5 +11,5 @@ tasks.register("checkProject") {
     group = "verification"
     description = "Compile the apps, test the shared logic and lint both Android targets."
     dependsOn(":app:desktopTest", ":app:lintDebug", ":wear:lintDebug",
-        ":app:assembleDebug", ":wear:assembleDebug")
+        ":app:assembleDebug", ":wear:assembleDebug", ":wear:testDebugUnitTest")
 }
