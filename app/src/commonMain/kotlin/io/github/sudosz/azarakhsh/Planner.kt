@@ -31,13 +31,31 @@ enum class SyncStatus {
 data class Feed(val schedule: Schedule? = null, val status: SyncStatus = SyncStatus.UNKNOWN)
 
 @Serializable
+enum class ReminderKind {
+    START,
+    END,
+    BRIEFING,
+}
+
+@Serializable
 data class Reminder(
     val id: String,
     val at: Long,
-    val outage: Outage,
+    val outages: List<Outage>,
     val minutes: Int,
-    val end: Boolean = false,
-)
+    val kind: ReminderKind = ReminderKind.START,
+) {
+    constructor(
+        id: String,
+        at: Long,
+        outage: Outage,
+        minutes: Int,
+        kind: ReminderKind = ReminderKind.START,
+    ) : this(id, at, listOf(outage), minutes, kind)
+
+    val outage: Outage
+        get() = outages.first()
+}
 
 /**
  * A sync result from the provider.
@@ -92,8 +110,9 @@ fun plan(feed: Feed, now: Long, offsets: Set<Int>): List<Reminder> {
                 Reminder(
                     id = "${outage.id}:${outage.start}:${outage.end}:$minutes",
                     at = at,
-                    outage = outage,
+                    outages = listOf(outage),
                     minutes = minutes,
+                    kind = ReminderKind.START,
                 )
         }
     }

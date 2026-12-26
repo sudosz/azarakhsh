@@ -244,6 +244,11 @@ internal fun Reminders(
             update(state.withEndReminder(index, on))
         }
     }
+    Panel {
+        Toggle(w.eveningBriefingTitle, place.eveningBriefing, w.eveningBriefingNote) { on ->
+            update(state.withEveningBriefing(index, on))
+        }
+    }
     if (platform.reminderStylesSupported) {
         ReminderStylePicker(w, place.reminderStyle) {
             update(state.withReminderStyle(index, it))

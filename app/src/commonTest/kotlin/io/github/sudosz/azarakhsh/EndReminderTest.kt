@@ -550,13 +550,13 @@ class EndReminderTest {
         val first = reminderHealth(platform, enabled, 0, now)!!
         assertEquals(ReminderHealthStatus.NEXT, first.status)
         assertEquals(day + 13 * hour + 30 * minute, first.next?.at)
-        assertFalse(first.next!!.end)
+        assertEquals(ReminderKind.START, first.next!!.kind)
 
         val mid = day + 14 * hour + 30 * minute
         val midInfo = reminderHealth(platform, enabled, 0, mid)!!
         assertEquals(ReminderHealthStatus.STALE, midInfo.status)
         assertEquals(outage.end, midInfo.next?.at)
-        assertTrue(midInfo.next!!.end)
+        assertEquals(ReminderKind.END, midInfo.next!!.kind)
         assertEquals(
             midInfo.next?.at,
             enabled.alerts(mid).filter { it.id.startsWith("0-") }.minOfOrNull { it.at },
@@ -579,7 +579,7 @@ class EndReminderTest {
         val freshMidInfo = reminderHealth(platform, freshMid, 0, mid)!!
         assertEquals(ReminderHealthStatus.NEXT, freshMidInfo.status)
         assertEquals(outage.end, freshMidInfo.next?.at)
-        assertTrue(freshMidInfo.next!!.end)
+        assertEquals(ReminderKind.END, freshMidInfo.next!!.kind)
         assertEquals(
             listOf("Next planned reminder · 11 Jul 2026 16:00"),
             reminderHealthLines(Words(Language.EN), freshMidInfo),
@@ -591,7 +591,7 @@ class EndReminderTest {
         assertTrue(endInfo.timingUsable)
         assertFalse(endInfo.offsetsUsable)
         assertEquals(outage.end, endInfo.next?.at)
-        assertTrue(endInfo.next!!.end)
+        assertEquals(ReminderKind.END, endInfo.next!!.kind)
         assertEquals(
             endInfo.next?.at,
             endOnly.alerts(now).single { it.id.startsWith("0-") }.at,

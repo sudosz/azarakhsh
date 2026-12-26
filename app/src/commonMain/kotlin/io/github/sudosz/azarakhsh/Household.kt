@@ -60,6 +60,7 @@ internal data class Place(
     val showCountdown: Boolean = false,
     val allowSnooze: Boolean = false,
     val remindAtEnd: Boolean = false,
+    val eveningBriefing: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -101,27 +102,41 @@ internal data class Household(
             place.scheduledAlerts(now).map { reminder ->
                 val label = place.label(words, index)
                 val stale = place.feed.stale(now) || offline
-                if (reminder.end) {
-                    val prefix =
-                        if (demo) "${words.sample} · ${words.scheduledWindowEnded}"
-                        else words.scheduledWindowEnded
-                    val schedule = place.feed.schedule
-                    val body =
-                        if (schedule != null) {
-                            words.endReminderBody(reminder.outage, schedule.checkedAt, stale)
-                        } else {
-                            words.notRestoredProof
-                        }
-                    Alert("$index-${reminder.id}", reminder.at, "$prefix · $label", body)
-                } else {
-                    val prefix = if (demo) words.sample else words.next
-                    val note = if (stale) words.stale else words.next
-                    Alert(
-                        "$index-${reminder.id}",
-                        reminder.at,
-                        "$prefix · $label",
-                        "$note · ${words.window(reminder.outage)}",
-                    )
+                when (reminder.kind) {
+                    ReminderKind.START -> {
+                        val prefix = if (demo) words.sample else words.next
+                        val note = if (stale) words.stale else words.next
+                        Alert(
+                            "$index-${reminder.id}",
+                            reminder.at,
+                            "$prefix · $label",
+                            "$note · ${words.window(reminder.outage)}",
+                        )
+                    }
+                    ReminderKind.END -> {
+                        val prefix =
+                            if (demo) "${words.sample} · ${words.scheduledWindowEnded}"
+                            else words.scheduledWindowEnded
+                        val schedule = place.feed.schedule
+                        val body =
+                            if (schedule != null) {
+                                words.endReminderBody(reminder.outage, schedule.checkedAt, stale)
+                            } else {
+                                words.notRestoredProof
+                            }
+                        Alert("$index-${reminder.id}", reminder.at, "$prefix · $label", body)
+                    }
+                    ReminderKind.BRIEFING -> {
+                        val prefix =
+                            if (demo) "${words.sample} · ${words.tomorrowOutagesTitle}"
+                            else words.tomorrowOutagesTitle
+                        Alert(
+                            "$index-${reminder.id}",
+                            reminder.at,
+                            "$prefix · $label",
+                            words.briefingBody(reminder.outages, stale),
+                        )
+                    }
                 }
             }
         }

@@ -30,9 +30,9 @@ internal fun Place.scheduledEndReminders(now: Long): List<Reminder> {
             Reminder(
                 id = "${outage.id}:${outage.start}:${outage.end}:$END_REMINDER_SUFFIX",
                 at = outage.end,
-                outage = outage,
+                outages = listOf(outage),
                 minutes = 0,
-                end = true,
+                kind = ReminderKind.END,
             )
         }
         .filter { it.at >= now && reminderAllowed(it.at) }
@@ -49,10 +49,9 @@ internal fun Place.scheduledEndReminders(now: Long): List<Reminder> {
 /** Shared planned-alert source for alert delivery and reminder health preview. */
 internal fun Place.scheduledAlerts(now: Long): List<Reminder> {
     val starts = scheduledReminders(now)
-    if (!remindAtEnd) return starts
-    val ends = scheduledEndReminders(now)
-    if (ends.isEmpty()) return starts
-    return (starts + ends).sortedBy { it.at }
+    val extras = scheduledEndReminders(now) + scheduledBriefings(now)
+    if (extras.isEmpty()) return starts
+    return (starts + extras).sortedBy { it.at }
 }
 
 internal fun Words.endReminderBody(
