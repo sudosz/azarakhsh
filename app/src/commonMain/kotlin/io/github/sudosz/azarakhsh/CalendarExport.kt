@@ -16,6 +16,38 @@ internal const val ICS_MAX_LINE_OCTETS = 75
 
 internal data class CalendarSnapshot(val fileName: String, val content: String)
 
+internal data class UpcomingOutageWindow(val start: Long, val end: Long)
+
+/**
+ * Selects the fresh, valid, formattable upcoming or currently active windows for one home from the
+ * latest schedule, collapsing duplicate time ranges and sorting by start then end. Shared by
+ * calendar export and family text sharing so both use the same eligibility rules.
+ */
+internal fun Household.upcomingOutageWindows(
+    placeIndex: Int,
+    now: Long,
+): List<UpcomingOutageWindow>? {
+    val place = places.getOrNull(placeIndex) ?: return null
+    if (offline || place.issue != null) return null
+    if (place.feed.stale(now)) return null
+    val schedule = place.feed.schedule ?: return null
+    if (!schedule.isValid()) return null
+
+    val seen = HashSet<Pair<Long, Long>>()
+    val windows = ArrayList<UpcomingOutageWindow>()
+    for (outage in schedule.outages) {
+        if (outage.end <= now) continue
+        if (!outage.hasValidWindow() || outage.start < schedule.from || outage.end > schedule.until)
+            continue
+        if (!seen.add(outage.start to outage.end)) continue
+        if (formatIcsUtc(outage.start) == null || formatIcsUtc(outage.end) == null) return null
+        windows += UpcomingOutageWindow(outage.start, outage.end)
+    }
+    if (windows.isEmpty()) return null
+    windows.sortWith(compareBy<UpcomingOutageWindow> { it.start }.thenBy { it.end })
+    return windows
+}
+
 private data class CalendarWindow(
     val start: Long,
     val end: Long,
@@ -29,26 +61,14 @@ private data class CalendarWindow(
  * private identifiers never enter the file, filenames or event UIDs.
  */
 internal fun Household.calendarSnapshot(placeIndex: Int, now: Long): CalendarSnapshot? {
-    val place = places.getOrNull(placeIndex) ?: return null
-    if (offline || place.issue != null) return null
-    if (place.feed.stale(now)) return null
-    val schedule = place.feed.schedule ?: return null
-    if (!schedule.isValid()) return null
     val stamp = formatIcsUtc(now) ?: return null
-
-    val seen = HashSet<Pair<Long, Long>>()
+    val selected = upcomingOutageWindows(placeIndex, now) ?: return null
     val windows = ArrayList<CalendarWindow>()
-    for (outage in schedule.outages) {
-        if (outage.end <= now) continue
-        if (!outage.hasValidWindow() || outage.start < schedule.from || outage.end > schedule.until)
-            continue
-        val startStamp = formatIcsUtc(outage.start) ?: return null
-        val endStamp = formatIcsUtc(outage.end) ?: return null
-        if (!seen.add(outage.start to outage.end)) continue
-        windows += CalendarWindow(outage.start, outage.end, startStamp, endStamp)
+    for (window in selected) {
+        val startStamp = formatIcsUtc(window.start) ?: return null
+        val endStamp = formatIcsUtc(window.end) ?: return null
+        windows += CalendarWindow(window.start, window.end, startStamp, endStamp)
     }
-    if (windows.isEmpty()) return null
-    windows.sortWith(compareBy<CalendarWindow> { it.start }.thenBy { it.end })
 
     val words = Words(language)
     val summary = escapeIcsText(words.calendarEventSummary(demo))

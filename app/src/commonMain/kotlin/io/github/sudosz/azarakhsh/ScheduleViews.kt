@@ -14,6 +14,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import io.github.sudosz.azarakhsh.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.datetime.*
 import org.jetbrains.compose.resources.painterResource
 
@@ -305,7 +309,171 @@ internal fun CalendarPage(
     if (platform.calendarExportSupported) {
         CalendarSnapshotExport(w, platform, state, index, now)
     }
+    if (platform.familyShareSupported) {
+        FamilyShare(w, platform, state, index, now)
+    }
     Text("Asia/Tehran", color = colors.onSurfaceVariant, fontSize = 13.sp)
+}
+
+@Composable
+private fun FamilyShare(
+    w: Words,
+    platform: Platform,
+    state: Household,
+    index: Int,
+    now: Long,
+) {
+    val place = state.places.getOrNull(index) ?: return
+    key(index, place.billId) {
+        val available =
+            remember(state, index, now) {
+                state.familyShareSnapshot(index, now) != null
+            }
+        var preview by remember { mutableStateOf<FamilyShareSnapshot?>(null) }
+        var changed by remember { mutableStateOf(false) }
+        var openFailed by remember { mutableStateOf(false) }
+        var unavailable by remember { mutableStateOf(false) }
+        var confirming by remember { mutableStateOf(false) }
+        var confirmJob by remember { mutableStateOf<Job?>(null) }
+        var generation by remember { mutableIntStateOf(0) }
+        val scope = rememberCoroutineScope()
+        fun dismiss() {
+            generation++
+            confirmJob?.cancel()
+            confirmJob = null
+            confirming = false
+            preview = null
+            changed = false
+            openFailed = false
+        }
+        LaunchedEffect(available) {
+            if (available) unavailable = false
+        }
+        Panel {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    w.familyShareTitle.replace("{0}", place.label(w, index)),
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(w.familyShareNote, color = colors.onSurfaceVariant, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        val snapshot = runCatching {
+                            state.familyShareSnapshot(index, nowMs())
+                        }
+                            .getOrNull()
+                        dismiss()
+                        if (snapshot == null) {
+                            unavailable = true
+                        } else {
+                            preview = snapshot
+                            unavailable = false
+                        }
+                    },
+                    enabled = available,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(w.familyShareAction, fontSize = 13.sp)
+                }
+                if (unavailable || !available) {
+                    Text(
+                        w.familyShareUnavailable,
+                        color = if (unavailable) colors.error else colors.onSurfaceVariant,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+        val current = preview
+        if (current != null) {
+            AlertDialog(
+                onDismissRequest = { dismiss() },
+                title = { Text(w.familyShareDialogTitle) },
+                text = {
+                    Column(
+                        Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (changed) {
+                            Text(w.familyShareChanged, color = colors.primary, fontSize = 12.sp)
+                        }
+                        if (openFailed) {
+                            Text(w.familyShareOpenFailed, color = colors.error, fontSize = 12.sp)
+                        }
+                        Text(current.text, fontSize = 13.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (confirming) return@TextButton
+                            val request = preview ?: return@TextButton
+                            val token = ++generation
+                            confirming = true
+                            openFailed = false
+                            confirmJob?.cancel()
+                            confirmJob = scope.launch {
+                                val review =
+                                    try {
+                                        confirmFamilyShare(platform, request, index, nowMs())
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        FamilyShareReview.Unavailable
+                                    }
+                                if (!isActive || token != generation) return@launch
+                                confirming = false
+                                confirmJob = null
+                                when (review) {
+                                    FamilyShareReview.Unavailable -> {
+                                        dismiss()
+                                        unavailable = true
+                                    }
+                                    is FamilyShareReview.Changed -> {
+                                        preview = review.snapshot
+                                        changed = true
+                                        unavailable = false
+                                    }
+                                    is FamilyShareReview.Ready -> {
+                                        val started = runCatching {
+                                            platform.sharePlainText(
+                                                review.snapshot.subject,
+                                                review.snapshot.text,
+                                            )
+                                        }
+                                            .getOrDefault(false)
+                                        if (started) {
+                                            dismiss()
+                                            unavailable = false
+                                        } else {
+                                            openFailed = true
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !confirming,
+                    ) {
+                        if (confirming) {
+                            CircularProgressIndicator(
+                                Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(w.familyShareConfirm)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { dismiss() }) { Text(w.cancel) }
+                },
+            )
+        }
+    }
 }
 
 @Composable

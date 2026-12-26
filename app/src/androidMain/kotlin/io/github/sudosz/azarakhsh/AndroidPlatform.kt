@@ -52,6 +52,20 @@ class AndroidPlatform(
         create(fileName, content, result)
     }
 
+    override val familyShareSupported: Boolean
+        get() = activity != null
+
+    override fun sharePlainText(subject: String, text: String): Boolean {
+        val host = activity ?: return false
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+        return runCatching { host.startActivity(Intent.createChooser(send, null)) }.isSuccess
+    }
+
     override val approximate: Boolean
         get() =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&

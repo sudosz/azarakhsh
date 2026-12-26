@@ -55,6 +55,11 @@ interface Platform {
         result(CalendarExportResult.FAILED)
     }
 
+    val familyShareSupported: Boolean
+        get() = false
+
+    fun sharePlainText(subject: String, text: String): Boolean = false
+
     val approximate: Boolean
         get() = false
 }
