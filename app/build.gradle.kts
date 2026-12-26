@@ -46,7 +46,11 @@ kotlin {
             implementation("androidx.work:work-runtime-ktx:2.10.1")
             implementation("com.google.android.gms:play-services-wearable:19.0.0")
         }
-        findByName("iosMain")?.dependencies { implementation("io.ktor:ktor-client-darwin:3.1.3") }
+        sourceSets.matching { it.name == "iosMain" }.configureEach {
+            dependencies {
+                implementation("io.ktor:ktor-client-darwin:3.1.3")
+            }
+        }
         val desktopMain by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)

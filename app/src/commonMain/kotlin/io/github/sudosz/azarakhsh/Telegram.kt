@@ -11,7 +11,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -185,7 +184,7 @@ internal suspend fun sendTelegramSnapshot(
     if (!validTelegramToken(token) || !validTelegramChatId(chatId)) {
         return TelegramSendOutcome.InvalidInput
     }
-    return withContext(Dispatchers.IO) {
+    return withContext(ioDispatcher) {
         val saved =
             try {
                 load(platform)

@@ -1,7 +1,6 @@
 package io.github.sudosz.azarakhsh
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** A reviewed, privacy-safe plain-text snapshot for one selected home. */
@@ -99,7 +98,7 @@ internal suspend fun confirmFamilyShare(
     placeIndex: Int,
     now: Long,
 ): FamilyShareReview =
-    withContext(Dispatchers.IO) {
+    withContext(ioDispatcher) {
         val saved =
             try {
                 load(platform)
