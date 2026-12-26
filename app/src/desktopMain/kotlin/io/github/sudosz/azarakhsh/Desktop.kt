@@ -8,6 +8,8 @@ import java.awt.SystemTray
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.prefs.Preferences
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.painterResource
 
 private class DesktopPlatform(private val tray: TrayState, private val supported: Boolean) :
@@ -22,6 +24,14 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
     override val canConnect = true
     override val notificationsSupported = supported
     var language by mutableStateOf(runCatching { load(this).language }.getOrDefault(Language.FA))
+    var trayStatus by mutableStateOf(supported && trayStatusEnabled(storage))
+        private set
+
+    var trayView by
+        mutableStateOf(
+            trayStatusView(runCatching { load(this) }.getOrNull(), trayStatus, supported, nowMs()),
+        )
+        private set
 
     override fun read(): String? = session ?: storage.get("home", null)
 
@@ -48,6 +58,22 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
         storage.flush()
         session = value
         language = state.language
+        trayView = trayStatusView(state, trayStatus, supported, nowMs())
+    }
+
+    fun changeTrayStatus(enabled: Boolean) {
+        if (!supported) return
+        setTrayStatusEnabled(storage, enabled)
+        trayStatus = enabled
+        refreshTray()
+    }
+
+    fun refreshTray(now: Long = nowMs()) {
+        if (!supported || !trayStatus) {
+            trayView = null
+            return
+        }
+        trayView = trayStatusView(runCatching { load(this) }.getOrNull(), true, true, now)
     }
 
     override fun enabled() = supported
@@ -77,16 +103,40 @@ fun main() = application {
     var visible by remember { mutableStateOf(true) }
     val icon = painterResource(Res.drawable.bolt)
     if (available) {
+        val status = platform.trayView
         Tray(
             icon,
             tray,
-            "Azarakhsh",
+            trayStatusTooltip(
+                if (platform.trayStatus) status else null,
+                Words(platform.language).app,
+            ),
             onAction = { visible = true },
             menu = {
                 Item("Azarakhsh", onClick = { visible = true })
+                if (platform.trayStatus && status != null) {
+                    Separator()
+                    trayStatusLines(status).forEach { line ->
+                        Item(line, enabled = false, onClick = {})
+                    }
+                }
+                Separator()
+                CheckboxItem(
+                    Words(platform.language).trayStatus,
+                    platform.trayStatus,
+                ) { on ->
+                    platform.changeTrayStatus(on)
+                }
                 Item(Words(platform.language).quit, onClick = ::exitApplication)
             },
         )
+    }
+    LaunchedEffect(available, platform.trayStatus) {
+        if (!available || !platform.trayStatus) return@LaunchedEffect
+        while (isActive) {
+            platform.refreshTray()
+            delay(TRAY_REFRESH_MS)
+        }
     }
     Window(
         visible = visible,
