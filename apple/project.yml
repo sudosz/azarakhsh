@@ -5,6 +5,9 @@ options:
     iOS: "16.0"
     watchOS: "9.0"
   createIntermediateGroups: true
+configFiles:
+  Debug: Version.xcconfig
+  Release: Version.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -12,8 +15,6 @@ settings:
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: NO
     ENABLE_USER_SCRIPT_SANDBOXING: NO
-    CURRENT_PROJECT_VERSION: "6"
-    MARKETING_VERSION: "0.2.3"
 targets:
   Azarakhsh:
     type: application

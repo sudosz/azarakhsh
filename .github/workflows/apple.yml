@@ -46,6 +46,9 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             build
 
+      - name: Verify Apple Bundle Versions
+        run: python3 scripts/check_versions.py --apple
+
       - name: Prepare iPhone Simulator
         run: |
           set -euo pipefail

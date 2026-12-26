@@ -69,8 +69,8 @@ android {
         applicationId = namespace
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.2.3"
+        versionCode = project.extra["releaseBuild"] as Int
+        versionName = project.version.toString()
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -123,7 +123,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Azarakhsh"
-            packageVersion = "1.0.0"
+            packageVersion = project.version.toString()
             description = "Household power outage planner"
             vendor = "sudosz"
             modules("java.prefs", "jdk.localedata", "jdk.crypto.ec")
@@ -132,7 +132,13 @@ compose.desktop {
                 iconFile.set(project.file("icons/azarakhsh.png"))
             }
             windows { iconFile.set(project.file("icons/azarakhsh.ico")) }
-            macOS { iconFile.set(project.file("icons/azarakhsh.icns")) }
+            macOS {
+                // JDK 17 jpackage rejects a zero major component on macOS.
+                // Keep a monotonic native package version independent of marketing version.
+                packageVersion = "1.0.${project.extra["releaseBuild"]}"
+                packageBuildVersion = project.extra["releaseBuild"].toString()
+                iconFile.set(project.file("icons/azarakhsh.icns"))
+            }
         }
     }
 }

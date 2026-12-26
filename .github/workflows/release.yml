@@ -43,10 +43,16 @@ jobs:
         with:
           packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
 
+      - name: Verify Release Version
+        run: python3 scripts/check_versions.py --tag "$TAG"
+
       - name: Build Unsigned Release APK
         run: |
           chmod +x ./gradlew
           ./gradlew :app:desktopTest :app:assembleRelease :wear:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify Android Versions
+        run: python3 scripts/check_versions.py --android release
 
       - name: Upload Unsigned APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -41,8 +41,16 @@ jobs:
           echo "97caf2a7f78fe4d129e96b53d6df238d00540c2fc35cb930a86548ebfeb36da1  $RUNNER_TEMP/ktfmt.jar" | sha256sum -c
           java -jar "$RUNNER_TEMP/ktfmt.jar" --kotlinlang-style --dry-run --set-exit-if-changed app/src wear/src
 
+      - name: Check Release Metadata
+        run: |
+          python3 scripts/check_versions.py
+          python3 -m unittest discover -s scripts -p test_check_versions.py
+
       - name: Run Checks
         run: ./gradlew checkProject --no-daemon --stacktrace
+
+      - name: Verify Android Versions
+        run: python3 scripts/check_versions.py --android debug
 
   desktop:
     name: Build Desktop Apps

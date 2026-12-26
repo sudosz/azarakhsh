@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.sudosz.azarakhsh"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.2.3"
+        versionCode = project.extra["releaseBuild"] as Int
+        versionName = project.version.toString()
     }
 
     buildFeatures {

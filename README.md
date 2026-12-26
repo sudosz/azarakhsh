@@ -40,7 +40,7 @@ Azarakhsh is a Persian-first household power-outage planner for **Tehran time** 
 | Build | How to get it | What it is |
 | --- | --- | --- |
 | **Offline preview · Build 2** (`preview-0.1.0-2`) | [Android APK](https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Phone.apk) · [Wear OS APK](https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Wear.apk) · [release notes and checksums](https://github.com/sudosz/azarakhsh/releases/tag/preview-0.1.0-2) | Earlier standalone demo snapshot with fictional schedules and reminders. Phone APK has no `INTERNET` permission or sign-in. Not the current source tree. |
-| **Current source** (`0.2.3`, `main`) | [Build from source](#build-from-source) | Build the preview APKs, connected debug APKs or desktop app. The Apple project requires macOS and Xcode. |
+| **Current source** (`main`, [version metadata](apple/Version.xcconfig)) | [Build from source](#build-from-source) | Build the preview APKs, connected debug APKs or desktop app. The Apple project requires macOS and Xcode. |
 | **Connected build** | Private testing; not published | Experimental direct provider sign-in (SMS verification and 13-digit bill IDs), multiple homes and hourly background refresh requests. No public connected release exists; provider access and terms remain unconfirmed. |
 
 ### Try the offline preview (Build 2)
@@ -172,6 +172,13 @@ Select the **Azarakhsh** scheme. Device builds need a signing team. CI builds, i
 </details>
 
 ## Contributing
+
+The release version and build number live in [`apple/Version.xcconfig`](apple/Version.xcconfig).
+Android, Wear OS, iOS, watchOS, Linux and Windows use that release version.
+Before a release, increment `CURRENT_PROJECT_VERSION` and update `MARKETING_VERSION` to the release tag without its `v` prefix.
+macOS desktop installers use `1.0.<build>` as their native version because JDK 17 `jpackage` rejects a zero major component; the numeric build version still increases across every release.
+For example, release `v0.2.3` with build `6` uses desktop macOS package version `1.0.6`, not a separate product release.
+CI verifies built package and bundle versions before upload or release.
 
 - Open an issue with the build or source version, platform and OS version, steps and expected versus actual behavior. Remove phone numbers, bill IDs, SMS codes, tokens and household schedules; use fictional data in screenshots and tests.
 - Use scoped Conventional Commit subjects such as `fix(schedule): preserve overnight alerts`; the same rule is enforced on pull request titles.
