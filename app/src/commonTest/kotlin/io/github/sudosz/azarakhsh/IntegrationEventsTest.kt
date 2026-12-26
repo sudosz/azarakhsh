@@ -83,7 +83,7 @@ class IntegrationEventsTest {
     private class FakeWebhook(var result: WebhookSendResult = WebhookSendResult.SENT) :
         WebhookTransport {
         val urls = mutableListOf<String>()
-        var error: Exception? = null
+        var error: Throwable? = null
 
         override suspend fun send(url: String): WebhookSendResult {
             urls += url
