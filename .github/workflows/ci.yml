@@ -54,7 +54,7 @@ jobs:
 
   desktop:
     name: Build Desktop Apps
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/native-package-versions')
     uses: ./.github/workflows/desktop.yml
 
   apple:
