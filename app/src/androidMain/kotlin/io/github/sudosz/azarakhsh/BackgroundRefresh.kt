@@ -20,14 +20,8 @@ internal object BackgroundRefresh {
         val prefs = AndroidPrefs.get(appContext)
         val armed = prefs.getBoolean(AndroidPrefs.KEY_WORK_ARMED, false)
         val state = runCatching { load(AndroidPlatform(appContext)) }.getOrNull()
-        val providerEnabled =
-            if (state == null) {
-                enabled
-            } else {
-                !state.demo && state.places.any { it.account != null && !it.useManual }
-            }
-
-        if (providerEnabled) {
+        // The caller's provider capability gate must not be overridden by a saved account.
+        if (enabled) {
             val constraints =
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             val request =

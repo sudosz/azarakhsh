@@ -100,6 +100,7 @@ FAKE_ADB = textwrap.dedent(
             "nonce": nonce,
             "now": state["now"],
             "buildType": "acceptance",
+            "providerConnectionEnabled": False,
             "package": PACKAGE,
             "sdk": int(state.get("sdk", "35")),
             "notificationsEnabled": bool(state.get("notificationsEnabled")),
@@ -834,6 +835,7 @@ class FakeAdbCase(unittest.TestCase):
             "nonce": "n",
             "now": 1,
             "buildType": "acceptance",
+            "providerConnectionEnabled": False,
             "package": PACKAGE,
             "sdk": 35,
             "notificationsEnabled": False,
@@ -848,6 +850,13 @@ class FakeAdbCase(unittest.TestCase):
             "notifications": [],
         }
         self.assertEqual(driver.parse_status(json.dumps(base), "n", "status")["now"], 1)
+        with self.assertRaises(driver.GateError):
+            driver.parse_status(json.dumps(dict(base, providerConnectionEnabled=True)), "n", "status")
+        with self.assertRaises(driver.GateError):
+            driver.parse_status(
+                json.dumps({k: v for k, v in base.items() if k != "providerConnectionEnabled"}),
+                "n", "status",
+            )
         with self.assertRaises(driver.GateError):
             driver.parse_status("{not json", "n", "status")
         with self.assertRaises(driver.GateError):
@@ -917,6 +926,7 @@ class FakeAdbCase(unittest.TestCase):
         self.assertTrue(evidence["preflight"]["retainedDataAbsent"])
         self.assertTrue(evidence["preflight"]["localApk"]["inspectedWithSdkAapt"])
         self.assertFalse(evidence["stages"]["install"]["calendarPermissions"])
+        self.assertFalse(evidence["stages"]["install"]["providerConnectionEnabled"])
         self.assertEqual(
             self.aapt_entries(),
             [["dump", "badging", str(self.apk)]],

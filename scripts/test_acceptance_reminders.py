@@ -275,6 +275,8 @@ def parse_status(raw: str, expected_nonce: str, command: str) -> dict[str, Any]:
         raise GateError("Fixture status command mismatch.")
     if data.get("package") != PACKAGE or data.get("buildType") != "acceptance":
         raise GateError("Fixture answered from an unexpected package or build type.")
+    if data.get("providerConnectionEnabled") is not False:
+        raise GateError("Acceptance provider connection must remain disabled.")
     integer_fields = ("now",)
     boolean_fields = (
         "notificationsEnabled",
@@ -618,6 +620,7 @@ class AcceptanceGate:
             "calendarPermissions": False,
             "debuggable": True,
             "installGrantedRuntimePermissions": False,
+            "providerConnectionEnabled": status["providerConnectionEnabled"],
             "permissions": permission_snapshot(status),
         }
         return status

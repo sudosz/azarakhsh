@@ -242,6 +242,7 @@ class AcceptanceFixtureReceiver : BroadcastReceiver() {
             .put("buildType", BuildConfig.BUILD_TYPE)
             .put("package", context.packageName)
             .put("sdk", Build.VERSION.SDK_INT)
+            .put("providerConnectionEnabled", AndroidPlatform(context).canConnect)
             .put("notificationsEnabled", Notifications.enabled(context))
             .put("canScheduleExactAlarms", exact)
             .put("approximate", !exact)

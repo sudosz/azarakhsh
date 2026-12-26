@@ -30,8 +30,13 @@ class AndroidPlatform(
         AndroidCalendarSyncBackend(appContext, requestCalendarPermissions ?: { false })
     }
 
+    // Both isolated variants deliberately lack INTERNET, even with a saved synthetic account.
     override val canConnect: Boolean
-        get() = BuildConfig.BUILD_TYPE != "preview"
+        get() =
+            BuildConfig.BUILD_TYPE != "preview" &&
+                BuildConfig.BUILD_TYPE != "acceptance" &&
+                ContextCompat.checkSelfPermission(appContext, Manifest.permission.INTERNET) ==
+                    PackageManager.PERMISSION_GRANTED
 
     override val reminderStylesSupported: Boolean = true
 
@@ -149,7 +154,7 @@ class AndroidPlatform(
         synchronized(householdWriteLock) {
             prefs.edit { putString(AndroidPrefs.KEY_STATE, sealed) }
         }
-        BackgroundRefresh.setEnabled(appContext, connected(this))
+        BackgroundRefresh.setEnabled(appContext, canConnect && connected(this))
         WearPublisher.publish(appContext, this)
         runCatching { HomeWidgets.refreshAll(appContext, value) }
     }
