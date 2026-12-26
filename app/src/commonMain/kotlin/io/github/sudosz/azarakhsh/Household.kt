@@ -84,6 +84,18 @@ interface Platform {
     /** Sends the fixed local Tasker Intent Received broadcast; false when unsupported or failed. */
     fun sendTaskerEvent(): Boolean = false
 
+    val finalEscalationSupported: Boolean
+        get() = false
+
+    /** Loads private local ready acknowledgements; empty when unsupported or unreadable. */
+    fun readyAcknowledgements(): List<ReadyAck> = emptyList()
+
+    /**
+     * Records an earlier "I'm ready" acknowledgement only if [window] exactly matches the saved
+     * home, schedule window and final reminder at click time.
+     */
+    fun acknowledgeReady(index: Int, window: EscalationWindow): Boolean = false
+
     val approximate: Boolean
         get() = false
 }
@@ -113,6 +125,7 @@ internal data class Place(
     val history: List<OutageHistoryEntry> = emptyList(),
     val chargingLossClue: Boolean = false,
     val taskerEvent: Boolean = false,
+    val finalEscalation: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {

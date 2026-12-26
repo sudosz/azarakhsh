@@ -80,6 +80,29 @@ class AndroidPlatform(
     override fun sendTaskerEvent(): Boolean =
         taskerEventSupported && sendTaskerBroadcast(appContext)
 
+    override val finalEscalationSupported: Boolean
+        get() = canConnect && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    override fun readyAcknowledgements(): List<ReadyAck> =
+        if (finalEscalationSupported) ReadyAckStore.load(appContext) else emptyList()
+
+    override fun acknowledgeReady(index: Int, window: EscalationWindow): Boolean {
+        if (!finalEscalationSupported) return false
+        return ReadyAckStore.serialized {
+            runCatching {
+                    val state = load(this)
+                    ReadyAckStore.acknowledge(
+                        appContext,
+                        state,
+                        index,
+                        window,
+                        System.currentTimeMillis(),
+                    )
+                }
+                .getOrDefault(false)
+        }
+    }
+
     override fun sharePlainText(subject: String, text: String): Boolean {
         val host = activity ?: return false
         val send =

@@ -7,6 +7,8 @@
     <string name="notification_channel_reminders_silent_description">Ses ve titreşim olmadan kesinti uyarıları</string>
     <string name="notification_channel_reminders_vibrate">Titreşimli hatırlatıcılar</string>
     <string name="notification_channel_reminders_vibrate_description">Ses olmadan titreşen kesinti uyarıları</string>
+    <string name="notification_channel_reminders_final">Son hatırlatıcı yükseltmesi</string>
+    <string name="notification_channel_reminders_final_description">Başlangıç öncesi son hatırlatıcı için sesli uyarı; kanal ayarlarına ve Rahatsız Etmeyin\'e uyulur</string>
     <string name="widget_label">Azarakhsh kesinti durumu</string>
     <string name="widget_description">Kayıtlı evlerinizdeki sonraki planlı kesinti. Azarakhsh\'ı açmak için dokunun.</string>
 </resources>

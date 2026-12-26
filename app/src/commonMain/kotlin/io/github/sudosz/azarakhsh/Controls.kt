@@ -294,7 +294,73 @@ internal fun Reminders(
             }
         }
     }
+    if (
+        platform.finalEscalationSupported && !state.demo && !state.offline && place.account != null
+    ) {
+        Panel {
+            Toggle(w.finalEscalationTitle, place.finalEscalation, w.finalEscalationNote) { on ->
+                update(state.withFinalEscalation(index, on))
+            }
+        }
+        if (place.finalEscalation) FinalEscalationReady(w, platform, state, index, now)
+    }
     ReminderHealth(w, platform, state, index, now)
+}
+
+@Composable
+private fun FinalEscalationReady(
+    w: Words,
+    platform: Platform,
+    state: Household,
+    index: Int,
+    now: Long,
+) {
+    val place = state.places.getOrNull(index) ?: return
+    var revision by remember { mutableStateOf(0) }
+    val acks =
+        remember(revision, now, place.billId, place.feed, place.finalEscalation) {
+            platform.readyAcknowledgements()
+        }
+    val window = state.pendingEscalationWindow(index, now)
+    val ack = window?.let { state.matchingReadyAck(it, acks) }
+    var failed by
+        remember(index, place.billId, place.feed, place.finalEscalation, window) {
+            mutableStateOf(false)
+        }
+    Panel {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp, 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (window == null) {
+                Text(w.readyNone, color = colors.onSurfaceVariant, fontSize = 13.sp)
+            } else {
+                val windowText =
+                    "${w.date(tehranDate(window.start))} " +
+                        w.window(Outage("", window.start, window.end))
+                Text(
+                    w.readyNextWindow.replace("{0}", windowText),
+                    color = colors.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+                if (ack != null) {
+                    Text(w.readyAcknowledged, color = colors.primary, fontSize = 13.sp)
+                } else {
+                    Button(
+                        onClick = {
+                            failed = !platform.acknowledgeReady(index, window)
+                            revision++
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(w.readyAction)
+                    }
+                    if (failed) Text(w.readyFailure, color = colors.error, fontSize = 13.sp)
+                }
+            }
+            Text(w.finalEscalationLimits, color = colors.onSurfaceVariant, fontSize = 12.sp)
+        }
+    }
 }
 
 @Composable

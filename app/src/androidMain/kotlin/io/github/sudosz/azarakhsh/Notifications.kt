@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ internal object Notifications {
     private const val CHANNEL_REMINDERS = "outage_reminders"
     private const val CHANNEL_REMINDERS_SILENT = "outage_reminders_silent"
     private const val CHANNEL_REMINDERS_VIBRATE = "outage_reminders_vibrate"
+    private const val CHANNEL_REMINDERS_FINAL = "outage_reminders_final"
     private const val TAG_REMINDER = "azarakhsh.reminder"
     private const val TAG_TEST = "azarakhsh.test"
     private const val TEST_NOTIFICATION_ID = 1
@@ -55,6 +57,18 @@ internal object Notifications {
         if (!enabled(context)) return false
         val channel = ensureChannel(context, style)
         val now = System.currentTimeMillis()
+        val escalation =
+            if (
+                source == TaskerPostSource.SCHEDULED_REMINDER &&
+                    style == ReminderStyle.NORMAL &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ) {
+                runCatching { escalationFor(context, alert, now, source, style, channel) }
+                    .getOrNull()
+            } else {
+                null
+            }
+        val selectedChannel = escalation?.channel ?: channel
         val hint = runCatching { batteryHint?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() }
         val body = listOfNotNull(alert.body.takeIf { it.isNotBlank() }, hint).joinToString("\n")
         val notification =
@@ -65,7 +79,7 @@ internal object Notifications {
                 whenMillis = alert.at,
                 requestCode = notificationId(alert.id),
                 style = style,
-                channel = channel,
+                channel = selectedChannel,
                 alert = alert,
                 countdownTarget = countdownTarget,
                 now = now,
@@ -76,8 +90,105 @@ internal object Notifications {
                 .notify(TAG_REMINDER, notificationId(alert.id), notification)
         }
             .isSuccess
-        if (posted) notifyTaskerAfterPost(context, alert, source, channel)
+        if (posted) {
+            notifyTaskerAfterPost(context, alert, source, selectedChannel)
+            escalation?.let { plan ->
+                plan.state?.let { state ->
+                    runCatching { ReadyAckStore.reconcile(context, state, now, plan.ackToConsume) }
+                }
+            }
+        }
         return posted
+    }
+
+    private data class EscalationPost(
+        val channel: String? = null,
+        val state: Household? = null,
+        val ackToConsume: ReadyAck? = null,
+    )
+
+    /**
+     * Chooses the dedicated final channel only for an unacknowledged final positive-lead reminder
+     * whose normal style and ordinary channel are known to be audible. Silent/vibrate reminders and
+     * blocked, low/min, soundless or unknown channels stay on the ordinary path; errors also fall
+     * back to ordinary delivery.
+     */
+    private fun escalationFor(
+        context: Context,
+        alert: Alert,
+        now: Long,
+        source: TaskerPostSource,
+        style: ReminderStyle,
+        baseChannel: String,
+    ): EscalationPost {
+        if (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                source != TaskerPostSource.SCHEDULED_REMINDER ||
+                style != ReminderStyle.NORMAL
+        ) {
+            return EscalationPost()
+        }
+        val state = load(AndroidPlatform(context))
+        val decision = state.escalationDecision(alert, now, source, ReadyAckStore.load(context))
+        if (decision.outcome == EscalationOutcome.NONE) return EscalationPost()
+        if (decision.outcome == EscalationOutcome.ACKNOWLEDGED) {
+            return EscalationPost(state = state, ackToConsume = decision.ack)
+        }
+        val baseAudible = channelAudible(context, baseChannel)
+        if (!baseAudible) return EscalationPost(state = state)
+        val finalChannel = ensureFinalChannel(context) ?: return EscalationPost(state = state)
+        val finalAudible = channelAudible(context, finalChannel)
+        if (!canUseFinalReminderChannel(decision, style, baseAudible, finalAudible)) {
+            return EscalationPost(state = state)
+        }
+        return EscalationPost(channel = finalChannel, state = state)
+    }
+
+    /**
+     * Reads the user's actual channel tuning. Missing or unknown settings, blocked channels,
+     * low/min importance and null sound all return false so the audible final channel is never
+     * used.
+     */
+    private fun channelAudible(context: Context, channelId: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return runCatching {
+                val channel =
+                    context
+                        .getSystemService(NotificationManager::class.java)
+                        ?.getNotificationChannel(channelId) ?: return@runCatching false
+                notificationChannelAudible(channel.importance, channel.sound != null)
+            }
+            .getOrDefault(false)
+    }
+
+    /**
+     * Creates the dedicated final reminder channel once with high importance and an explicit
+     * default sound. Existing channels are never modified, so user tuning and Do Not Disturb are
+     * respected. The channel is a separate single-shot notification path, not full-screen/looping.
+     */
+    private fun ensureFinalChannel(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return null
+        if (manager.getNotificationChannel(CHANNEL_REMINDERS_FINAL) != null) {
+            return CHANNEL_REMINDERS_FINAL
+        }
+        val channel =
+            NotificationChannel(
+                    CHANNEL_REMINDERS_FINAL,
+                    context.getString(R.string.notification_channel_reminders_final),
+                    NotificationManager.IMPORTANCE_HIGH,
+                )
+                .apply {
+                    description =
+                        context.getString(
+                            R.string.notification_channel_reminders_final_description,
+                        )
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                    setShowBadge(true)
+                    setSound(Settings.System.DEFAULT_NOTIFICATION_URI, null)
+                }
+        return runCatching { manager.createNotificationChannel(channel) }
+            .fold({ CHANNEL_REMINDERS_FINAL }, { null })
     }
 
     /** Best-effort local automation only after the reminder notification actually posted. */

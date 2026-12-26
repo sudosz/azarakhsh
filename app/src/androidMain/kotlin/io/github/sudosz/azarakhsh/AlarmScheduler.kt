@@ -29,7 +29,10 @@ internal object AlarmScheduler {
         val now = System.currentTimeMillis()
         val state = runCatching { load(AndroidPlatform(appContext)) }.getOrNull()
         Notifications.reconcileCountdowns(appContext, state, now)
-        if (state != null) SnoozeScheduler.reconcile(appContext, state, now)
+        if (state != null) {
+            SnoozeScheduler.reconcile(appContext, state, now)
+            runCatching { ReadyAckStore.reconcile(appContext, state, now) }
+        }
         val upcoming = alerts.filter { it.at >= now }.distinctBy { it.id }
         if (previous.isEmpty() && upcoming.isEmpty()) return
         val recovered = if (previous.any { it.at < now }) state else null
