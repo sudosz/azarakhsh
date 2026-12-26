@@ -132,6 +132,7 @@ internal data class Place(
     val chargingLossClue: Boolean = false,
     val taskerEvent: Boolean = false,
     val finalEscalation: Boolean = false,
+    val finalAlarm: Boolean = false,
     val calendarSync: Boolean = false,
     val calendarSyncId: Long? = null,
     val calendarSyncName: String = "",

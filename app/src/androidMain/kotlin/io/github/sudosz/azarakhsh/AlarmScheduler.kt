@@ -19,7 +19,8 @@ internal data class DeliveredReminder(
 internal object AlarmScheduler {
     const val EXTRA_ID = "io.github.sudosz.azarakhsh.extra.ALERT_ID"
     const val EXTRA_AT = "io.github.sudosz.azarakhsh.extra.ALERT_AT"
-    private const val ACTION_REMINDER = "io.github.sudosz.azarakhsh.action.REMINDER"
+    const val ACTION_REMINDER = "io.github.sudosz.azarakhsh.action.REMINDER"
+    const val ACTION_STOP_ALARM = "io.github.sudosz.azarakhsh.action.STOP_FINAL_ALARM"
 
     @Synchronized
     fun schedule(context: Context, alerts: List<Alert>) {
@@ -29,6 +30,7 @@ internal object AlarmScheduler {
         val now = System.currentTimeMillis()
         val state = runCatching { load(AndroidPlatform(appContext)) }.getOrNull()
         Notifications.reconcileCountdowns(appContext, state, now)
+        Notifications.reconcileFinalAlarms(appContext, state, now)
         if (state != null) {
             SnoozeScheduler.reconcile(appContext, state, now)
             runCatching { ReadyAckStore.reconcile(appContext, state, now) }
@@ -142,6 +144,37 @@ internal object AlarmScheduler {
             ) ?: return
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
+    }
+
+    fun stopAlarmPendingIntent(
+        context: Context,
+        alertId: String,
+        alertAt: Long,
+        flags: Int,
+    ): PendingIntent? {
+        val intent =
+            Intent(context, AlarmReceiver::class.java).apply {
+                action = ACTION_STOP_ALARM
+                data =
+                    Uri.Builder()
+                        .scheme("azarakhsh")
+                        .authority("stop-alarm")
+                        .appendPath(alertId)
+                        .appendPath(alertAt.toString())
+                        .build()
+                putExtra(EXTRA_ID, alertId)
+                putExtra(EXTRA_AT, alertAt)
+            }
+        return PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            flags or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    fun cancelStopAlarm(context: Context, alertId: String, alertAt: Long) {
+        stopAlarmPendingIntent(context, alertId, alertAt, PendingIntent.FLAG_NO_CREATE)?.cancel()
     }
 
     private fun reminderPendingIntent(

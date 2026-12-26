@@ -98,7 +98,7 @@ class AndroidPlatform(
 
     override fun acknowledgeReady(index: Int, window: EscalationWindow): Boolean {
         if (!finalEscalationSupported) return false
-        return ReadyAckStore.serialized {
+        val recorded = ReadyAckStore.serialized {
             runCatching {
                     val state = load(this)
                     ReadyAckStore.acknowledge(
@@ -111,6 +111,11 @@ class AndroidPlatform(
                 }
                 .getOrDefault(false)
         }
+        if (recorded) {
+            // A ready acknowledgement also stops any active insistent escalation alert immediately.
+            runCatching { Notifications.cancelReminder(appContext, "$index-${window.reminderId}") }
+        }
+        return recorded
     }
 
     override fun sharePlainText(subject: String, text: String): Boolean {

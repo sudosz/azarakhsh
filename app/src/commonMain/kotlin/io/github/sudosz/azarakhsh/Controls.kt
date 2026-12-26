@@ -330,7 +330,22 @@ internal fun Reminders(
                 update(state.withFinalEscalation(index, on))
             }
         }
-        if (place.finalEscalation) FinalEscalationReady(w, platform, state, index, now)
+        if (place.finalEscalation) {
+            Panel {
+                Toggle(w.finalAlarmTitle, place.finalAlarm, w.finalAlarmNote) { on ->
+                    update(state.withFinalAlarm(index, on))
+                }
+                if (place.finalAlarm && place.showCountdown) {
+                    Text(
+                        w.finalAlarmCountdownConflict,
+                        color = colors.error,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                }
+            }
+            FinalEscalationReady(w, platform, state, index, now)
+        }
     }
     ReminderHealth(w, platform, state, index, now)
 }

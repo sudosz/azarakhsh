@@ -41,12 +41,38 @@ internal data class EscalationDecision(
 internal fun Household.withFinalEscalation(index: Int, enabled: Boolean): Household {
     if (index !in places.indices) return this
     val place = places[index]
-    if (place.finalEscalation == enabled) return this
+    val nextAlarm = enabled && place.finalEscalation && place.finalAlarm
+    if (place.finalEscalation == enabled && place.finalAlarm == nextAlarm) return this
     if (enabled && (demo || offline || place.account == null)) return this
     return copy(
         places =
             places.mapIndexed { i, p ->
-                if (i == index) p.copy(finalEscalation = enabled) else p
+                if (i == index) {
+                    p.copy(finalEscalation = enabled, finalAlarm = nextAlarm)
+                } else {
+                    p
+                }
+            },
+    )
+}
+
+/** Optional bounded insistent alert only for an already opted-in final escalation. */
+internal fun Household.withFinalAlarm(index: Int, enabled: Boolean): Household {
+    if (index !in places.indices) return this
+    val place = places[index]
+    if (enabled) {
+        if (
+            !place.finalEscalation || demo || offline || place.account == null || place.finalAlarm
+        ) {
+            return this
+        }
+    } else if (!place.finalAlarm) {
+        return this
+    }
+    return copy(
+        places =
+            places.mapIndexed { i, p ->
+                if (i == index) p.copy(finalAlarm = enabled) else p
             },
     )
 }
@@ -197,6 +223,95 @@ internal fun canUseFinalReminderChannel(
         baseChannelAudible &&
         finalChannelAudible
 
+internal const val FINAL_ALARM_MAX_TIMEOUT_MS = 60_000L
+
+/** Bounded platform timeout for the optional final alarm: at most 60s and never past start. */
+internal fun finalAlarmWindowTimeoutMs(now: Long, outageStart: Long): Long? {
+    if (now >= outageStart) return null
+    val remaining = outageStart - now
+    if (remaining <= 0L) return null
+    return minOf(FINAL_ALARM_MAX_TIMEOUT_MS, remaining)
+}
+
+/** True only when the platform actually kept a bounded timeout in 1..[requestedMs]. */
+internal fun finalAlarmTimeoutVerified(requestedMs: Long?, appliedMs: Long): Boolean =
+    requestedMs != null &&
+        requestedMs in 1..FINAL_ALARM_MAX_TIMEOUT_MS &&
+        appliedMs in 1..FINAL_ALARM_MAX_TIMEOUT_MS &&
+        appliedMs <= requestedMs
+
+/**
+ * Returns the notification timeout only for an explicit per-home opt-in on an eligible final
+ * escalation, supported API, audible normal channels, a DND-allowed moment and no countdown timer
+ * that owns the notification timeout. Otherwise returns null so the existing escalation path is
+ * kept without FLAG_INSISTENT.
+ */
+internal fun Household.finalAlarmTimeoutMs(
+    alert: Alert,
+    now: Long,
+    source: TaskerPostSource,
+    style: ReminderStyle,
+    decision: EscalationDecision,
+    platformSupportsTimeout: Boolean,
+    baseChannelAudible: Boolean,
+    finalChannelAudible: Boolean,
+    dndAllowsAlarm: Boolean,
+): Long? {
+    if (!platformSupportsTimeout || !dndAllowsAlarm) return null
+    if (source != TaskerPostSource.SCHEDULED_REMINDER) return null
+    if (now < alert.at || now - alert.at >= ESCALATION_MAX_LATENESS_MS) return null
+    if (!canUseFinalReminderChannel(decision, style, baseChannelAudible, finalChannelAudible)) {
+        return null
+    }
+    val index = alert.id.substringBefore('-').toIntOrNull() ?: return null
+    val place = escalationPlace(index, now) ?: return null
+    if (!place.finalAlarm) return null
+    if (countdownTarget(alert, now) != null) return null
+    val reminder =
+        place.scheduledReminders(alert.at).firstOrNull {
+            it.at == alert.at && "$index-${it.id}" == alert.id
+        } ?: return null
+    if (reminder.kind != ReminderKind.START || reminder.minutes <= 0) return null
+    val final =
+        place.finalPositiveLeadReminder(reminder.outage.start, reminder.outage.end) ?: return null
+    if (final.id != reminder.id || final.at != reminder.at) return null
+    return finalAlarmWindowTimeoutMs(now, reminder.outage.start)
+}
+
+/**
+ * Checks whether an already-posted bounded final alarm notification may stay active at [now].
+ * Returns false on missing/corrupt state, changed home count, opt-out, style/countdown/channel/DND
+ * changes, ready acknowledgement, staleness, quiet hours, pause, expiry or lateness cutoff.
+ */
+internal fun Household?.finalAlarmStillValid(
+    alertId: String?,
+    alertAt: Long,
+    postedPlaceCount: Int,
+    now: Long,
+    acks: List<ReadyAck>,
+    platformSupportsTimeout: Boolean,
+    baseChannelAudible: Boolean,
+    finalChannelAudible: Boolean,
+    dndAllowsAlarm: Boolean,
+): Boolean {
+    if (this == null || alertId.isNullOrBlank() || alertAt == Long.MIN_VALUE) return false
+    if (postedPlaceCount <= 0 || places.size != postedPlaceCount) return false
+    val alert = Alert(alertId, alertAt, "", "")
+    val style = reminderStyleForAlert(alertId)
+    val decision = escalationDecision(alert, now, TaskerPostSource.SCHEDULED_REMINDER, acks)
+    return finalAlarmTimeoutMs(
+        alert = alert,
+        now = now,
+        source = TaskerPostSource.SCHEDULED_REMINDER,
+        style = style,
+        decision = decision,
+        platformSupportsTimeout = platformSupportsTimeout,
+        baseChannelAudible = baseChannelAudible,
+        finalChannelAudible = finalChannelAudible,
+        dndAllowsAlarm = dndAllowsAlarm,
+    ) != null
+}
+
 /**
  * An audible channel must be known, non-blocked, at least default importance (3..5) and have a
  * non-null sound. Low/min importance, null sound, blocked, absent or unknown settings are rejected.
@@ -327,6 +442,28 @@ internal val Words.readyFailure
             "ثبت آماده‌بودن برای این یادآوری انجام نشد. ممکن است تغییر کرده باشد؛ یادآوری‌ها را تازه‌سازی یا دوباره باز کنید و دوباره تلاش کنید.",
             "Could not record readiness for this reminder. It may have changed; refresh or reopen Reminders and try again.",
             "Bu hatırlatıcı için hazır bilgisi kaydedilemedi. Değişmiş olabilir; Hatırlatıcıları yenileyin veya yeniden açıp tekrar deneyin.",
+        )
+
+internal val Words.finalAlarmTitle
+    get() = choose("زنگ محدود افزایش نهایی", "Bounded final alarm", "Sınırlı son alarm")
+
+internal val Words.finalAlarmStopAction
+    get() = choose("توقف زنگ", "Stop alarm", "Alarmı durdur")
+
+internal val Words.finalAlarmCountdownConflict
+    get() =
+        choose(
+            "«شمارش معکوس تا شروع» روشن است؛ تا زمانی که روشن باشد، زنگ محدود غیرفعال می‌ماند و فقط اعلان عادی افزایش نهایی ارسال می‌شود.",
+            "Countdown to start is on; while it is enabled, the bounded alarm stays inactive and only the ordinary final escalation notification is sent.",
+            "Başlangıca geri sayım açık; açık olduğu sürece sınırlı alarm devre dışı kalır ve yalnızca olağan son yükseltme bildirimi gönderilir.",
+        )
+
+internal val Words.finalAlarmNote
+    get() =
+        choose(
+            "به‌صورت پیش‌فرض خاموش. فقط برای افزایش نهایی واجد شرایط، صدای اعلان را تا ۶۰ ثانیه (یا تا شروع خاموشی زمان‌بندی‌شده) تکرار می‌کند و تنظیمات کانال و حالت مزاحم‌نشو را رعایت می‌کند. کانال بی‌صدا، لرزشی، مسدود یا نامعتبر، یا روشن‌بودن شمارش معکوس تا شروع، همان اعلان عادی را نگه می‌دارد. فقط یک اعلان؛ بدون تمام‌صفحه، سرویس پس‌زمینه یا مجوز تازه. پس از پایان زمان، با بستن اعلان، دکمهٔ «توقف زنگ»، یا زدن «آماده‌ام» پیش از رسیدن یادآوری متوقف می‌شود.",
+            "Off by default. Repeats the final escalation sound for up to 60 seconds (or until the scheduled outage starts), respecting channel settings and Do Not Disturb. Silent, vibrate, blocked or unavailable channels, or an active countdown to start, keep the ordinary notification. One notification only; no full-screen, background service or new permission. Stops after timeout, when dismissed, with Stop alarm, or if you tap I’m ready before it arrives.",
+            "Varsayılan olarak kapalıdır. Yalnızca uygun son yükseltmede bildirim sesini en fazla 60 saniye (veya planlı kesinti başlayana kadar) tekrarlar; kanal ayarlarına ve Rahatsız Etmeyin'e uyulur. Sessiz, titreşimli, engelli veya kullanılamayan kanallar ya da açık olan başlangıca geri sayım, olağan bildirimi korur. Tek bildirim; tam ekran, arka plan hizmeti veya yeni izin yok. Süre dolduğunda, bildirim kapatıldığında, Alarmı durdur ile veya gelmeden önce Hazırım seçildiğinde durur.",
         )
 
 internal val Words.finalEscalationLimits

@@ -43,6 +43,7 @@ class EscalationTest {
     private fun place(
         offsets: Set<Int> = setOf(30, 5),
         finalEscalation: Boolean = false,
+        finalAlarm: Boolean = false,
         account: Account? = Account("SECRET-TOKEN", bill),
         feed: Feed = Feed(schedule, SyncStatus.FRESH),
         issue: FetchIssue? = null,
@@ -52,6 +53,7 @@ class EscalationTest {
         quietStart: Int? = null,
         quietEnd: Int? = null,
         pausedUntil: Long? = null,
+        showCountdown: Boolean = false,
         name: String = "Home",
     ) =
         Place(
@@ -66,7 +68,9 @@ class EscalationTest {
             quietStart = quietStart,
             quietEnd = quietEnd,
             pausedUntil = pausedUntil,
+            showCountdown = showCountdown,
             finalEscalation = finalEscalation,
+            finalAlarm = finalAlarm,
         )
 
     private fun household(
@@ -90,6 +94,7 @@ class EscalationTest {
     @Test
     fun optInDefaultsOffPersistsPerConnectedHomeAndIsOptional() {
         assertFalse(Place(Feed()).finalEscalation)
+        assertFalse(Place(Feed()).finalAlarm)
         val baseDevice = BaseDevice()
         assertFalse(baseDevice.finalEscalationSupported)
         assertEquals(emptyList(), baseDevice.readyAcknowledgements())
@@ -99,6 +104,7 @@ class EscalationTest {
         val legacy =
             load(BaseDevice().apply { data = """{"language":"TR","places":[{"feed":{}}]}""" })
         assertFalse(legacy.places.single().finalEscalation)
+        assertFalse(legacy.places.single().finalAlarm)
 
         val first =
             place(finalEscalation = false, offsets = setOf(15, 5), name = "First")
@@ -151,15 +157,49 @@ class EscalationTest {
         assertTrue(both.places[1].finalEscalation)
         assertTrue(both.places[0].taskerEvent)
 
+        val alarm = both.withFinalAlarm(0, true)
+        assertTrue(alarm.places[0].finalEscalation)
+        assertTrue(alarm.places[0].finalAlarm)
+        assertFalse(alarm.places[1].finalAlarm)
+        assertSame(alarm, alarm.withFinalAlarm(0, true))
+        assertEquals(both, alarm.withFinalAlarm(0, false))
+        assertSame(both, both.withFinalAlarm(-1, true))
+        assertSame(both, both.withFinalAlarm(2, true))
+        assertSame(initial, initial.withFinalAlarm(0, true))
+        val alarmOffEscalation = alarm.withFinalEscalation(0, false)
+        assertFalse(alarmOffEscalation.places[0].finalEscalation)
+        assertFalse(alarmOffEscalation.places[0].finalAlarm)
+        val strayOff =
+            alarm.copy(
+                places =
+                    listOf(
+                        alarm.places[0].copy(finalEscalation = false, finalAlarm = true),
+                        alarm.places[1],
+                    ),
+            )
+        val reenabled = strayOff.withFinalEscalation(0, true)
+        assertTrue(reenabled.places[0].finalEscalation)
+        assertFalse(reenabled.places[0].finalAlarm)
+        val demoBoth = both.copy(demo = true)
+        assertSame(demoBoth, demoBoth.withFinalAlarm(0, true))
+        val offlineBoth = both.copy(offline = true)
+        assertSame(offlineBoth, offlineBoth.withFinalAlarm(0, true))
+        val disconnectedBoth =
+            both.copy(places = listOf(both.places[0].copy(account = null), both.places[1]))
+        assertSame(disconnectedBoth, disconnectedBoth.withFinalAlarm(0, true))
+
         val device = BaseDevice()
-        save(device, both)
+        save(device, alarm)
         val restored = load(device)
         assertTrue(restored.places[0].finalEscalation)
+        assertTrue(restored.places[0].finalAlarm)
         assertTrue(restored.places[1].finalEscalation)
-        val roundTripped = Json.decodeFromString<Household>(Json.encodeToString(both))
+        assertFalse(restored.places[1].finalAlarm)
+        val roundTripped = Json.decodeFromString<Household>(Json.encodeToString(alarm))
         assertTrue(roundTripped.places[0].finalEscalation)
-        assertTrue(roundTripped.places[1].finalEscalation)
-        assertEquals(Json.encodeToString(both), Json.encodeToString(roundTripped))
+        assertTrue(roundTripped.places[0].finalAlarm)
+        assertFalse(roundTripped.places[1].finalAlarm)
+        assertEquals(Json.encodeToString(alarm), Json.encodeToString(roundTripped))
 
         val demo = initial.copy(demo = true)
         val offline = initial.copy(offline = true)
@@ -175,11 +215,375 @@ class EscalationTest {
                 account = Account("new-token", bill),
                 name = "Incoming title",
             )
-        val reconnected =
-            Household(places = listOf(first.copy(finalEscalation = true)))
-                .withHomes(listOf(incoming))
+        val reconnected = Household(places = listOf(alarm.places[0])).withHomes(listOf(incoming))
         assertTrue(reconnected.places.single().finalEscalation)
+        assertTrue(reconnected.places.single().finalAlarm)
         assertEquals("First", reconnected.places.single().name)
+    }
+
+    @Test
+    fun boundedFinalAlarmRequiresOptInSupportedApiAudibleChannelAndDnd() {
+        val state = household(place = place(finalEscalation = true, finalAlarm = true))
+        val alert = alertAt(state, at = final5)
+        val decision =
+            state.escalationDecision(
+                alert,
+                final5,
+                TaskerPostSource.SCHEDULED_REMINDER,
+                emptyList(),
+            )
+        assertEquals(EscalationOutcome.ESCALATE, decision.outcome)
+        val timeout =
+            assertNotNull(
+                state.finalAlarmTimeoutMs(
+                    alert = alert,
+                    now = final5,
+                    source = TaskerPostSource.SCHEDULED_REMINDER,
+                    style = ReminderStyle.NORMAL,
+                    decision = decision,
+                    platformSupportsTimeout = true,
+                    baseChannelAudible = true,
+                    finalChannelAudible = true,
+                    dndAllowsAlarm = true,
+                ),
+            )
+        assertEquals(FINAL_ALARM_MAX_TIMEOUT_MS, timeout)
+
+        // Timing is bounded by 60s and never rings past the scheduled outage start.
+        assertEquals(60_000L, finalAlarmWindowTimeoutMs(start - 5 * minute, start))
+        assertEquals(60_000L, finalAlarmWindowTimeoutMs(start - 60_001L, start))
+        assertEquals(60_000L, finalAlarmWindowTimeoutMs(start - 60_000L, start))
+        assertEquals(30_000L, finalAlarmWindowTimeoutMs(start - 30_000L, start))
+        assertEquals(1L, finalAlarmWindowTimeoutMs(start - 1L, start))
+        assertNull(finalAlarmWindowTimeoutMs(start, start))
+        assertNull(finalAlarmWindowTimeoutMs(start + 1, start))
+
+        assertTrue(finalAlarmTimeoutVerified(60_000L, 60_000L))
+        assertTrue(finalAlarmTimeoutVerified(15_000L, 15_000L))
+        assertTrue(finalAlarmTimeoutVerified(30_000L, 25_000L))
+        assertTrue(finalAlarmTimeoutVerified(1L, 1L))
+        assertFalse(finalAlarmTimeoutVerified(null, 30_000L))
+        assertFalse(finalAlarmTimeoutVerified(0L, 0L))
+        assertFalse(finalAlarmTimeoutVerified(-1L, 1_000L))
+        assertFalse(finalAlarmTimeoutVerified(60_001L, 60_000L))
+        assertFalse(finalAlarmTimeoutVerified(60_000L, 0L))
+        assertFalse(finalAlarmTimeoutVerified(60_000L, -1L))
+        assertFalse(finalAlarmTimeoutVerified(60_000L, 60_001L))
+        assertFalse(finalAlarmTimeoutVerified(15_000L, 60_000L))
+        val lateAlert =
+            state.finalAlarmTimeoutMs(
+                alert = alert,
+                now = start - 1L,
+                source = TaskerPostSource.SCHEDULED_REMINDER,
+                style = ReminderStyle.NORMAL,
+                decision =
+                    state.escalationDecision(
+                        alert,
+                        start - 1L,
+                        TaskerPostSource.SCHEDULED_REMINDER,
+                        emptyList(),
+                    ),
+                platformSupportsTimeout = true,
+                baseChannelAudible = true,
+                finalChannelAudible = true,
+                dndAllowsAlarm = true,
+            )
+        assertEquals(1L, lateAlert)
+
+        // Unsupported API, DND, silence/vibration, inaudible channels, opt-out and acknowledgements
+        // fail closed while preserving the existing escalation path.
+        fun timeoutFor(
+            target: Household = state,
+            targetAlert: Alert = alert,
+            now: Long = final5,
+            source: TaskerPostSource = TaskerPostSource.SCHEDULED_REMINDER,
+            style: ReminderStyle = ReminderStyle.NORMAL,
+            acks: List<ReadyAck> = emptyList(),
+            platformSupportsTimeout: Boolean = true,
+            baseAudible: Boolean = true,
+            finalAudible: Boolean = true,
+            dndAllowsAlarm: Boolean = true,
+        ) =
+            target.finalAlarmTimeoutMs(
+                alert = targetAlert,
+                now = now,
+                source = source,
+                style = style,
+                decision = target.escalationDecision(targetAlert, now, source, acks),
+                platformSupportsTimeout = platformSupportsTimeout,
+                baseChannelAudible = baseAudible,
+                finalChannelAudible = finalAudible,
+                dndAllowsAlarm = dndAllowsAlarm,
+            )
+
+        assertNull(timeoutFor(platformSupportsTimeout = false))
+        assertNull(timeoutFor(dndAllowsAlarm = false))
+        assertNull(timeoutFor(style = ReminderStyle.SILENT))
+        assertNull(timeoutFor(style = ReminderStyle.VIBRATE))
+        assertNull(timeoutFor(baseAudible = false))
+        assertNull(timeoutFor(finalAudible = false))
+        assertNull(timeoutFor(source = TaskerPostSource.SNOOZE))
+        assertNull(timeoutFor(target = state.withFinalAlarm(0, false)))
+        assertNull(timeoutFor(target = state.withFinalEscalation(0, false)))
+        assertNull(timeoutFor(target = state.copy(offline = true)))
+        assertNull(timeoutFor(target = state.copy(notify = false)))
+        assertNull(timeoutFor(target = state.withQuietHours(0, 17 * 60 + 55, 18 * 60)))
+        assertNull(timeoutFor(target = state.withPausedUntil(0, final5 + 1)))
+        assertNull(
+            timeoutFor(
+                target =
+                    state.copy(
+                        places =
+                            listOf(
+                                state.places.single().copy(account = null),
+                            ),
+                    ),
+            ),
+        )
+        val ack = ReadyAck(bill, start, end, base)
+        assertNull(timeoutFor(acks = listOf(ack)))
+        assertTrue(
+            canUseFinalReminderChannel(decision, ReminderStyle.NORMAL, true, true),
+        )
+
+        // An active countdown owns timeoutAfter; keep the existing countdown escalation instead.
+        val countdownState =
+            household(
+                place =
+                    place(
+                        finalEscalation = true,
+                        finalAlarm = true,
+                        showCountdown = true,
+                    ),
+            )
+        val countdownAlert = alertAt(countdownState, at = final5)
+        val countdownDecision =
+            countdownState.escalationDecision(
+                countdownAlert,
+                final5,
+                TaskerPostSource.SCHEDULED_REMINDER,
+                emptyList(),
+            )
+        assertEquals(EscalationOutcome.ESCALATE, countdownDecision.outcome)
+        assertTrue(canUseFinalReminderChannel(countdownDecision, ReminderStyle.NORMAL, true, true))
+        assertNull(
+            countdownState.finalAlarmTimeoutMs(
+                alert = countdownAlert,
+                now = final5,
+                source = TaskerPostSource.SCHEDULED_REMINDER,
+                style = ReminderStyle.NORMAL,
+                decision = countdownDecision,
+                platformSupportsTimeout = true,
+                baseChannelAudible = true,
+                finalChannelAudible = true,
+                dndAllowsAlarm = true,
+            ),
+        )
+
+        val zeroState =
+            household(place = place(offsets = setOf(0), finalEscalation = true, finalAlarm = true))
+        val zeroAlert = alertAt(zeroState, at = start)
+        assertEquals(
+            EscalationOutcome.NONE,
+            zeroState
+                .escalationDecision(
+                    zeroAlert,
+                    start,
+                    TaskerPostSource.SCHEDULED_REMINDER,
+                    emptyList(),
+                )
+                .outcome,
+        )
+        assertNull(
+            zeroState.finalAlarmTimeoutMs(
+                alert = zeroAlert,
+                now = start,
+                source = TaskerPostSource.SCHEDULED_REMINDER,
+                style = ReminderStyle.NORMAL,
+                decision =
+                    zeroState.escalationDecision(
+                        zeroAlert,
+                        start,
+                        TaskerPostSource.SCHEDULED_REMINDER,
+                        emptyList(),
+                    ),
+                platformSupportsTimeout = true,
+                baseChannelAudible = true,
+                finalChannelAudible = true,
+                dndAllowsAlarm = true,
+            ),
+        )
+
+        // Defense-in-depth: even with a fabricated ESCALATE decision, ineligible states fail
+        // closed.
+        val fabricated = EscalationDecision(EscalationOutcome.ESCALATE)
+        fun fabricatedTimeout(
+            target: Household = state,
+            targetAlert: Alert = alert,
+            now: Long = final5,
+        ) =
+            target.finalAlarmTimeoutMs(
+                alert = targetAlert,
+                now = now,
+                source = TaskerPostSource.SCHEDULED_REMINDER,
+                style = ReminderStyle.NORMAL,
+                decision = fabricated,
+                platformSupportsTimeout = true,
+                baseChannelAudible = true,
+                finalChannelAudible = true,
+                dndAllowsAlarm = true,
+            )
+
+        assertNull(fabricatedTimeout(now = final5 - 1))
+        assertNull(fabricatedTimeout(now = final5 + ESCALATION_MAX_LATENESS_MS))
+        assertNull(fabricatedTimeout(target = state.copy(demo = true)))
+        assertNull(fabricatedTimeout(target = state.copy(offline = true)))
+        assertNull(fabricatedTimeout(target = state.copy(notify = false)))
+        assertNull(
+            fabricatedTimeout(
+                target = state.copy(places = listOf(state.places.single().copy(account = null))),
+            ),
+        )
+        assertNull(
+            fabricatedTimeout(
+                target =
+                    state.copy(
+                        places =
+                            listOf(
+                                state.places.single().copy(feed = Feed(schedule, SyncStatus.STALE)),
+                            ),
+                    ),
+            ),
+        )
+        assertNull(
+            fabricatedTimeout(
+                target =
+                    state.copy(
+                        places = listOf(state.places.single().copy(issue = FetchIssue.NETWORK)),
+                    ),
+            ),
+        )
+        assertNull(fabricatedTimeout(target = state.withQuietHours(0, 17 * 60 + 55, 18 * 60)))
+        assertNull(fabricatedTimeout(target = state.withPausedUntil(0, final5 + 1)))
+        assertNull(fabricatedTimeout(targetAlert = alertAt(state, at = earlier30)))
+        val dupA = Outage("dup-a", start, end)
+        val dupB = Outage("dup-b", start, end)
+        val dupState =
+            household(
+                place =
+                    place(
+                        finalEscalation = true,
+                        finalAlarm = true,
+                        feed =
+                            Feed(
+                                schedule.copy(outages = listOf(dupB, dupA)),
+                                SyncStatus.FRESH,
+                            ),
+                    ),
+            )
+        val dupBAlert =
+            dupState.alerts(final5).single { it.at == final5 && it.id.contains("dup-b") }
+        assertNull(fabricatedTimeout(target = dupState, targetAlert = dupBAlert))
+        val dupAAlert =
+            dupState.alerts(final5).single { it.at == final5 && it.id.contains("dup-a") }
+        assertEquals(60_000L, fabricatedTimeout(target = dupState, targetAlert = dupAAlert))
+    }
+
+    @Test
+    fun activeBoundedFinalAlarmReconcilesAndCancelsWhenInvalidated() {
+        val state = household(place = place(finalEscalation = true, finalAlarm = true))
+        val alert = alertAt(state, at = final5)
+        fun valid(
+            target: Household? = state,
+            alertId: String? = alert.id,
+            alertAt: Long = alert.at,
+            placeCount: Int = 1,
+            now: Long = final5 + 20_000L,
+            acks: List<ReadyAck> = emptyList(),
+            platformSupportsTimeout: Boolean = true,
+            baseAudible: Boolean = true,
+            finalAudible: Boolean = true,
+            dndAllowsAlarm: Boolean = true,
+        ) =
+            target.finalAlarmStillValid(
+                alertId = alertId,
+                alertAt = alertAt,
+                postedPlaceCount = placeCount,
+                now = now,
+                acks = acks,
+                platformSupportsTimeout = platformSupportsTimeout,
+                baseChannelAudible = baseAudible,
+                finalChannelAudible = finalAudible,
+                dndAllowsAlarm = dndAllowsAlarm,
+            )
+
+        assertTrue(valid())
+        assertFalse(valid(target = null))
+        assertFalse(valid(alertId = null))
+        assertFalse(valid(alertId = ""))
+        assertFalse(valid(alertAt = Long.MIN_VALUE))
+        assertFalse(valid(placeCount = 0))
+        assertFalse(valid(placeCount = 2))
+        assertFalse(valid(target = state.withFinalAlarm(0, false)))
+        assertFalse(valid(target = state.withFinalEscalation(0, false)))
+        assertFalse(valid(target = state.copy(notify = false)))
+        assertFalse(valid(target = state.copy(offline = true)))
+        assertFalse(valid(target = state.copy(demo = true)))
+        assertFalse(valid(target = state.withReminderStyle(0, ReminderStyle.SILENT)))
+        assertFalse(valid(target = state.withReminderStyle(0, ReminderStyle.VIBRATE)))
+        assertFalse(valid(target = state.withCountdown(0, true)))
+        assertFalse(valid(target = state.withQuietHours(0, 17 * 60 + 55, 18 * 60)))
+        assertFalse(valid(target = state.withPausedUntil(0, final5 + 30_000L)))
+        assertFalse(valid(platformSupportsTimeout = false))
+        assertFalse(valid(baseAudible = false))
+        assertFalse(valid(finalAudible = false))
+        assertFalse(valid(dndAllowsAlarm = false))
+        assertFalse(valid(acks = listOf(ReadyAck(bill, start, end, base))))
+        assertFalse(valid(now = start))
+        assertFalse(valid(now = final5 + ESCALATION_MAX_LATENESS_MS))
+        assertFalse(
+            valid(
+                target =
+                    state.copy(
+                        places =
+                            listOf(
+                                state.places.single().copy(feed = Feed(schedule, SyncStatus.STALE)),
+                            ),
+                    ),
+            ),
+        )
+        assertFalse(
+            valid(
+                target =
+                    state.copy(
+                        places =
+                            listOf(
+                                state.places
+                                    .single()
+                                    .copy(
+                                        feed =
+                                            Feed(
+                                                schedule.copy(outages = emptyList()),
+                                                SyncStatus.FRESH,
+                                            ),
+                                    ),
+                            ),
+                    ),
+            ),
+        )
+        assertFalse(
+            valid(
+                target =
+                    state.copy(
+                        places = listOf(state.places.single().copy(issue = FetchIssue.NETWORK)),
+                    ),
+            ),
+        )
+        assertFalse(
+            valid(
+                target = state.copy(places = listOf(state.places.single().copy(account = null))),
+            ),
+        )
     }
 
     @Test
@@ -192,11 +596,28 @@ class EscalationTest {
         val acknowledged = Language.entries.map { Words(it).readyAcknowledged }
         val none = Language.entries.map { Words(it).readyNone }
         val failures = Language.entries.map { Words(it).readyFailure }
-        listOf(titles, notes, actions, labels, next, acknowledged, none, failures).forEach { values
-            ->
-            values.forEach { assertTrue(it.isNotBlank()) }
-            assertEquals(3, values.toSet().size)
-        }
+        val alarmTitles = Language.entries.map { Words(it).finalAlarmTitle }
+        val alarmNotes = Language.entries.map { Words(it).finalAlarmNote }
+        val alarmStops = Language.entries.map { Words(it).finalAlarmStopAction }
+        val alarmConflicts = Language.entries.map { Words(it).finalAlarmCountdownConflict }
+        listOf(
+                titles,
+                notes,
+                actions,
+                labels,
+                next,
+                acknowledged,
+                none,
+                failures,
+                alarmTitles,
+                alarmNotes,
+                alarmStops,
+                alarmConflicts,
+            )
+            .forEach { values ->
+                values.forEach { assertTrue(it.isNotBlank()) }
+                assertEquals(3, values.toSet().size)
+            }
         assertTrue(en.finalEscalationNote.contains("off by default"))
         assertTrue(en.finalEscalationNote.contains("positive lead time"))
         assertTrue(en.finalEscalationNote.contains("separate audible channel"))
@@ -222,6 +643,36 @@ class EscalationTest {
         assertTrue(Words(Language.FA).finalEscalationNote.contains("پیش‌فرض"))
         assertTrue(Words(Language.TR).finalEscalationNote.contains("Rahatsız Etmeyin"))
         assertTrue(Words(Language.TR).finalEscalationNote.contains("varsayılan"))
+        assertTrue(en.finalAlarmNote.contains("Off by default"))
+        assertTrue(en.finalAlarmNote.contains("60 seconds"))
+        assertTrue(en.finalAlarmNote.contains("Do Not Disturb"))
+        assertTrue(en.finalAlarmNote.contains("Silent"))
+        assertTrue(en.finalAlarmNote.contains("vibrate"))
+        assertTrue(en.finalAlarmNote.contains("blocked"))
+        assertTrue(en.finalAlarmNote.contains("countdown to start"))
+        assertTrue(en.finalAlarmNote.contains("no full-screen"))
+        assertTrue(en.finalAlarmNote.contains("background service"))
+        assertTrue(en.finalAlarmNote.contains("new permission"))
+        assertTrue(en.finalAlarmNote.contains("timeout"))
+        assertTrue(en.finalAlarmNote.contains("dismissed"))
+        assertTrue(en.finalAlarmNote.contains("Stop alarm"))
+        assertTrue(en.finalAlarmNote.contains("ready"))
+        assertTrue(en.finalAlarmNote.contains("before it arrives"))
+        assertEquals("Stop alarm", en.finalAlarmStopAction)
+        assertEquals("توقف زنگ", Words(Language.FA).finalAlarmStopAction)
+        assertEquals("Alarmı durdur", Words(Language.TR).finalAlarmStopAction)
+        assertTrue(en.finalAlarmCountdownConflict.contains("Countdown to start"))
+        assertTrue(en.finalAlarmCountdownConflict.contains("ordinary final escalation"))
+        assertTrue(Words(Language.FA).finalAlarmCountdownConflict.contains("شمارش معکوس تا شروع"))
+        assertTrue(Words(Language.TR).finalAlarmCountdownConflict.contains("Başlangıca geri sayım"))
+        assertTrue(Words(Language.FA).finalAlarmNote.contains("مزاحم‌نشو"))
+        assertTrue(Words(Language.FA).finalAlarmNote.contains("پیش‌فرض"))
+        assertTrue(Words(Language.FA).finalAlarmNote.contains("توقف زنگ"))
+        assertTrue(Words(Language.FA).finalAlarmNote.contains("شمارش معکوس تا شروع"))
+        assertTrue(Words(Language.TR).finalAlarmNote.contains("Rahatsız Etmeyin"))
+        assertTrue(Words(Language.TR).finalAlarmNote.contains("Varsayılan"))
+        assertTrue(Words(Language.TR).finalAlarmNote.contains("Alarmı durdur"))
+        assertTrue(Words(Language.TR).finalAlarmNote.contains("başlangıca geri sayım"))
     }
 
     @Test

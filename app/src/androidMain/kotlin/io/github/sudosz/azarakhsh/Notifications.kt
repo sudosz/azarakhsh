@@ -29,6 +29,13 @@ internal object Notifications {
         "io.github.sudosz.azarakhsh.extra.COUNTDOWN_ALERT_ID"
     private const val EXTRA_COUNTDOWN_ALERT_AT =
         "io.github.sudosz.azarakhsh.extra.COUNTDOWN_ALERT_AT"
+    private const val EXTRA_FINAL_ALARM = "io.github.sudosz.azarakhsh.extra.FINAL_ALARM"
+    private const val EXTRA_FINAL_ALARM_ALERT_ID =
+        "io.github.sudosz.azarakhsh.extra.FINAL_ALARM_ALERT_ID"
+    private const val EXTRA_FINAL_ALARM_ALERT_AT =
+        "io.github.sudosz.azarakhsh.extra.FINAL_ALARM_ALERT_AT"
+    private const val EXTRA_FINAL_ALARM_PLACE_COUNT =
+        "io.github.sudosz.azarakhsh.extra.FINAL_ALARM_PLACE_COUNT"
     private val VIBRATION_PATTERN = longArrayOf(0, 500, 250, 500)
 
     fun enabled(context: Context): Boolean {
@@ -96,6 +103,9 @@ internal object Notifications {
                 now = now,
                 snoozeLabel = snoozeLabel,
                 localOnly = localOnly,
+                finalAlarmTimeoutMs = escalation?.alarmTimeoutMs,
+                finalAlarmStopLabel = escalation?.alarmStopLabel,
+                finalAlarmPlaceCount = escalation?.alarmPlaceCount,
             )
         val posted = runCatching {
             NotificationManagerCompat.from(context)
@@ -117,6 +127,9 @@ internal object Notifications {
         val channel: String? = null,
         val state: Household? = null,
         val ackToConsume: ReadyAck? = null,
+        val alarmTimeoutMs: Long? = null,
+        val alarmStopLabel: String? = null,
+        val alarmPlaceCount: Int? = null,
     )
 
     /**
@@ -141,7 +154,8 @@ internal object Notifications {
             return EscalationPost()
         }
         val state = load(AndroidPlatform(context))
-        val decision = state.escalationDecision(alert, now, source, ReadyAckStore.load(context))
+        val acks = ReadyAckStore.load(context)
+        val decision = state.escalationDecision(alert, now, source, acks)
         if (decision.outcome == EscalationOutcome.NONE) return EscalationPost()
         if (decision.outcome == EscalationOutcome.ACKNOWLEDGED) {
             return EscalationPost(state = state, ackToConsume = decision.ack)
@@ -153,7 +167,36 @@ internal object Notifications {
         if (!canUseFinalReminderChannel(decision, style, baseAudible, finalAudible)) {
             return EscalationPost(state = state)
         }
-        return EscalationPost(channel = finalChannel, state = state)
+        val alarmTimeout =
+            state.finalAlarmTimeoutMs(
+                alert = alert,
+                now = now,
+                source = source,
+                style = style,
+                decision = decision,
+                platformSupportsTimeout = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+                baseChannelAudible = baseAudible,
+                finalChannelAudible = finalAudible,
+                dndAllowsAlarm = interruptionAllowsFinalAlarm(context),
+            )
+        return EscalationPost(
+            channel = finalChannel,
+            state = state,
+            alarmTimeoutMs = alarmTimeout,
+            alarmStopLabel =
+                if (alarmTimeout != null) Words(state.language).finalAlarmStopAction else null,
+            alarmPlaceCount = if (alarmTimeout != null) state.places.size else null,
+        )
+    }
+
+    /** Do Not Disturb and unknown interruption filters never receive an insistent alert. */
+    private fun interruptionAllowsFinalAlarm(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return runCatching {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                manager?.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+            }
+            .getOrDefault(false)
     }
 
     /**
@@ -263,6 +306,80 @@ internal object Notifications {
         }
     }
 
+    /** Stops an active bounded final alarm matching both internal alert ID and trigger time. */
+    fun cancelFinalAlarm(context: Context, alertId: String, alertAt: Long) {
+        runCatching { AlarmScheduler.cancelStopAlarm(context, alertId, alertAt) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val compat = NotificationManagerCompat.from(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val active = runCatching { manager?.activeNotifications }.getOrNull()
+        if (active == null) {
+            runCatching { compat.cancel(TAG_REMINDER, notificationId(alertId)) }
+            return
+        }
+        val id = notificationId(alertId)
+        for (status in active) {
+            if (status.tag != TAG_REMINDER || status.id != id) continue
+            val extras = status.notification?.extras ?: continue
+            if (!extras.getBoolean(EXTRA_FINAL_ALARM, false)) continue
+            if (
+                extras.getString(EXTRA_FINAL_ALARM_ALERT_ID) == alertId &&
+                    extras.getLong(EXTRA_FINAL_ALARM_ALERT_AT, Long.MIN_VALUE) == alertAt
+            ) {
+                runCatching { compat.cancel(TAG_REMINDER, status.id) }
+            }
+        }
+    }
+
+    fun reconcileFinalAlarms(context: Context, state: Household?, now: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val active = runCatching { manager?.activeNotifications }.getOrNull() ?: return
+        val alarmNotifications = active.filter { status ->
+            status.tag == TAG_REMINDER &&
+                status.notification?.extras?.getBoolean(EXTRA_FINAL_ALARM, false) == true
+        }
+        if (alarmNotifications.isEmpty()) return
+        val compat = NotificationManagerCompat.from(context)
+        val dndAllows = interruptionAllowsFinalAlarm(context)
+        val finalAudible = channelAudible(context, CHANNEL_REMINDERS_FINAL)
+        val acks by lazy { ReadyAckStore.load(context) }
+        for (status in alarmNotifications) {
+            val extras = status.notification?.extras ?: continue
+            val alertId = extras.getString(EXTRA_FINAL_ALARM_ALERT_ID)
+            val alertAt = extras.getLong(EXTRA_FINAL_ALARM_ALERT_AT, Long.MIN_VALUE)
+            val placeCount = extras.getInt(EXTRA_FINAL_ALARM_PLACE_COUNT, -1)
+            val style =
+                if (state != null && alertId != null) state.reminderStyleForAlert(alertId)
+                else ReminderStyle.NORMAL
+            val baseAudible =
+                state != null &&
+                    style == ReminderStyle.NORMAL &&
+                    channelAudible(context, channelId(style))
+            val valid =
+                alertId != null &&
+                    alertAt != Long.MIN_VALUE &&
+                    status.id == notificationId(alertId) &&
+                    state.finalAlarmStillValid(
+                        alertId = alertId,
+                        alertAt = alertAt,
+                        postedPlaceCount = placeCount,
+                        now = now,
+                        acks = if (state != null) acks else emptyList(),
+                        platformSupportsTimeout = true,
+                        baseChannelAudible = baseAudible,
+                        finalChannelAudible = finalAudible,
+                        dndAllowsAlarm = dndAllows,
+                    )
+            if (!valid) {
+                runCatching { compat.cancel(TAG_REMINDER, status.id) }
+                if (alertId != null && alertAt != Long.MIN_VALUE) {
+                    runCatching { AlarmScheduler.cancelStopAlarm(context, alertId, alertAt) }
+                }
+            }
+        }
+    }
+
     fun reconcileCountdowns(context: Context, state: Household?, now: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -364,6 +481,9 @@ internal object Notifications {
         now: Long = whenMillis,
         snoozeLabel: String? = null,
         localOnly: Boolean = false,
+        finalAlarmTimeoutMs: Long? = null,
+        finalAlarmStopLabel: String? = null,
+        finalAlarmPlaceCount: Int? = null,
     ): Notification {
         val timer =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && alert != null) {
@@ -426,6 +546,42 @@ internal object Notifications {
                 }
             }
         }
+        val boundedAlarmTimeout = finalAlarmTimeoutMs?.takeIf { timeout ->
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                alert != null &&
+                style == ReminderStyle.NORMAL &&
+                channel == CHANNEL_REMINDERS_FINAL &&
+                timer == null &&
+                finalAlarmPlaceCount != null &&
+                finalAlarmPlaceCount > 0 &&
+                timeout in 1..FINAL_ALARM_MAX_TIMEOUT_MS
+        }
+        if (boundedAlarmTimeout != null && alert != null && finalAlarmPlaceCount != null) {
+            // The timeout is applied on the same notification before FLAG_INSISTENT; failures fall
+            // back to the ordinary non-insistent escalation instead of ringing indefinitely.
+            builder
+                .setTimeoutAfter(boundedAlarmTimeout)
+                .addExtras(
+                    Bundle().apply {
+                        putBoolean(EXTRA_FINAL_ALARM, true)
+                        putString(EXTRA_FINAL_ALARM_ALERT_ID, alert.id)
+                        putLong(EXTRA_FINAL_ALARM_ALERT_AT, alert.at)
+                        putInt(EXTRA_FINAL_ALARM_PLACE_COUNT, finalAlarmPlaceCount)
+                    },
+                )
+            if (finalAlarmStopLabel != null) {
+                val stop =
+                    AlarmScheduler.stopAlarmPendingIntent(
+                        context,
+                        alert.id,
+                        alert.at,
+                        PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                if (stop != null) {
+                    builder.addAction(R.drawable.ic_notification, finalAlarmStopLabel, stop)
+                }
+            }
+        }
         if (snoozeLabel != null && alert != null) {
             val snooze =
                 SnoozeIntents.pendingIntent(
@@ -442,7 +598,31 @@ internal object Notifications {
         // Mirrors are hidden only for eligible matching native watch reminders; the phone
         // notification itself, tests, snooze follow-ups and unrelated alerts remain unchanged.
         if (localOnly) builder.setLocalOnly(true)
-        return builder.build()
+        val notification = builder.build()
+        if (boundedAlarmTimeout != null) {
+            val verified =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    finalAlarmTimeoutVerified(boundedAlarmTimeout, notification.timeoutAfter)
+            if (verified) {
+                notification.flags = notification.flags or Notification.FLAG_INSISTENT
+                return notification
+            }
+            return build(
+                context = context,
+                title = title,
+                body = body,
+                whenMillis = whenMillis,
+                requestCode = requestCode,
+                style = style,
+                channel = channel,
+                alert = alert,
+                countdownTarget = countdownTarget,
+                now = now,
+                snoozeLabel = snoozeLabel,
+                localOnly = localOnly,
+            )
+        }
+        return notification
     }
 
     private fun notificationId(id: String): Int {

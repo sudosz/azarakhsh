@@ -9,6 +9,14 @@ class AlarmReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         val id = intent.getStringExtra(AlarmScheduler.EXTRA_ID) ?: return
         val at = intent.getLongExtra(AlarmScheduler.EXTRA_AT, Long.MIN_VALUE)
+        when (intent.action) {
+            AlarmScheduler.ACTION_STOP_ALARM -> {
+                if (at != Long.MIN_VALUE) Notifications.cancelFinalAlarm(appContext, id, at)
+                return
+            }
+            AlarmScheduler.ACTION_REMINDER -> Unit
+            else -> return
+        }
         val delivered = AlarmScheduler.deliver(appContext, id, at) ?: return
         Notifications.postReminder(
             appContext,
