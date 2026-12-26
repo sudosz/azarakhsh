@@ -31,7 +31,13 @@ enum class SyncStatus {
 data class Feed(val schedule: Schedule? = null, val status: SyncStatus = SyncStatus.UNKNOWN)
 
 @Serializable
-data class Reminder(val id: String, val at: Long, val outage: Outage, val minutes: Int)
+data class Reminder(
+    val id: String,
+    val at: Long,
+    val outage: Outage,
+    val minutes: Int,
+    val end: Boolean = false,
+)
 
 /**
  * A sync result from the provider.
@@ -180,7 +186,7 @@ private fun mergeSchedules(cached: Schedule, incoming: Schedule, complete: Boole
     )
 }
 
-private fun Outage.hasValidWindow(): Boolean = start < end
+internal fun Outage.hasValidWindow(): Boolean = start < end
 
 private fun Schedule.isValid(): Boolean =
     from < until && outages.all { it.hasValidWindow() && it.start >= from && it.end <= until }

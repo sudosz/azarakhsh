@@ -59,6 +59,7 @@ internal data class Place(
     val reminderStyle: ReminderStyle = ReminderStyle.NORMAL,
     val showCountdown: Boolean = false,
     val allowSnooze: Boolean = false,
+    val remindAtEnd: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -97,16 +98,31 @@ internal data class Household(
         if (!notify) return emptyList()
         val words = Words(language)
         val reminders = places.flatMapIndexed { index, place ->
-            place.scheduledReminders(now).map { reminder ->
+            place.scheduledAlerts(now).map { reminder ->
                 val label = place.label(words, index)
-                val prefix = if (demo) words.sample else words.next
-                val note = if (place.feed.stale(now) || offline) words.stale else words.next
-                Alert(
-                    "$index-${reminder.id}",
-                    reminder.at,
-                    "$prefix · $label",
-                    "$note · ${words.window(reminder.outage)}",
-                )
+                val stale = place.feed.stale(now) || offline
+                if (reminder.end) {
+                    val prefix =
+                        if (demo) "${words.sample} · ${words.scheduledWindowEnded}"
+                        else words.scheduledWindowEnded
+                    val schedule = place.feed.schedule
+                    val body =
+                        if (schedule != null) {
+                            words.endReminderBody(reminder.outage, schedule.checkedAt, stale)
+                        } else {
+                            words.notRestoredProof
+                        }
+                    Alert("$index-${reminder.id}", reminder.at, "$prefix · $label", body)
+                } else {
+                    val prefix = if (demo) words.sample else words.next
+                    val note = if (stale) words.stale else words.next
+                    Alert(
+                        "$index-${reminder.id}",
+                        reminder.at,
+                        "$prefix · $label",
+                        "$note · ${words.window(reminder.outage)}",
+                    )
+                }
             }
         }
         val test = testAt?.takeIf { demo && it >= now } ?: return reminders.sortedBy { it.at }

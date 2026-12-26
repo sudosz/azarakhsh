@@ -239,6 +239,11 @@ internal fun Reminders(
         OutlinedButton({ platform.test(w.app, w.testBody) }) { Text(w.test) }
     }
     QuietHours(w, state, index, now, update)
+    Panel {
+        Toggle(w.endReminderTitle, place.remindAtEnd, w.endReminderNote) { on ->
+            update(state.withEndReminder(index, on))
+        }
+    }
     if (platform.reminderStylesSupported) {
         ReminderStylePicker(w, place.reminderStyle) {
             update(state.withReminderStyle(index, it))

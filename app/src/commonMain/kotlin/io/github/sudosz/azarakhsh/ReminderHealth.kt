@@ -26,6 +26,7 @@ internal data class ReminderHealthInfo(
     val lastBackgroundSync: Long?,
     val feedUsable: Boolean,
     val offsetsUsable: Boolean,
+    val timingUsable: Boolean,
 )
 
 private val Words.notificationsOff
@@ -89,15 +90,15 @@ internal fun reminderHealth(
             place.feed.status != SyncStatus.UNKNOWN &&
             place.feed.status != SyncStatus.REVOKED
     val offsetsUsable = place.offsets.any { it >= 0 }
-    val next =
-        if (feedUsable && offsetsUsable) place.scheduledReminders(now).firstOrNull() else null
+    val timingUsable = offsetsUsable || place.remindAtEnd
+    val next = if (feedUsable && timingUsable) place.scheduledAlerts(now).firstOrNull() else null
     val stale = state.offline || place.feed.stale(now)
     val status =
         when {
             !platform.notificationsSupported -> ReminderHealthStatus.UNSUPPORTED
             !state.notify -> ReminderHealthStatus.OFF
             !platform.enabled() -> ReminderHealthStatus.PERMISSION
-            !feedUsable || !offsetsUsable -> ReminderHealthStatus.NO_TIMING
+            !feedUsable || !timingUsable -> ReminderHealthStatus.NO_TIMING
             stale -> ReminderHealthStatus.STALE
             next == null -> ReminderHealthStatus.NONE_DUE
             else -> ReminderHealthStatus.NEXT
@@ -110,6 +111,7 @@ internal fun reminderHealth(
         lastBackgroundSync = place.lastBackgroundSync,
         feedUsable = feedUsable,
         offsetsUsable = offsetsUsable,
+        timingUsable = timingUsable,
     )
 }
 
@@ -134,7 +136,7 @@ internal fun reminderHealthLines(w: Words, info: ReminderHealthInfo): List<Strin
                 if (info.stale) lines += w.stale
             } else if (!info.feedUsable) {
                 lines += w.noSchedule
-            } else if (!info.offsetsUsable) {
+            } else if (!info.timingUsable) {
                 lines += w.noReminderTimes
             } else if (info.stale) {
                 lines += w.noUpcomingSaved
@@ -146,7 +148,7 @@ internal fun reminderHealthLines(w: Words, info: ReminderHealthInfo): List<Strin
         ReminderHealthStatus.STALE -> {
             lines += w.stale
             if (info.next != null) nextLine(saved = true)
-            else if (info.feedUsable && info.offsetsUsable) lines += w.noUpcomingSaved
+            else if (info.feedUsable && info.timingUsable) lines += w.noUpcomingSaved
         }
         ReminderHealthStatus.NO_TIMING -> {
             lines += if (!info.feedUsable) w.noSchedule else w.noReminderTimes
