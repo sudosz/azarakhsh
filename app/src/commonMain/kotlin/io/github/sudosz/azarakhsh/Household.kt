@@ -44,6 +44,9 @@ internal data class Place(
     val name: String = "",
     val issue: FetchIssue? = null,
     val billId: String? = account?.bill,
+    val quietStart: Int? = null,
+    val quietEnd: Int? = null,
+    val pausedUntil: Long? = null,
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -81,7 +84,7 @@ internal data class Household(
         if (!notify) return emptyList()
         val words = Words(language)
         val reminders = places.flatMapIndexed { index, place ->
-            plan(place.feed, now, place.offsets).map { reminder ->
+            place.scheduledReminders(now).map { reminder ->
                 val label = place.label(words, index)
                 val prefix = if (demo) words.sample else words.next
                 val note = if (place.feed.stale(now) || offline) words.stale else words.next

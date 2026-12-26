@@ -90,8 +90,7 @@ internal fun reminderHealth(
             place.feed.status != SyncStatus.REVOKED
     val offsetsUsable = place.offsets.any { it >= 0 }
     val next =
-        if (feedUsable && offsetsUsable) plan(place.feed, now, place.offsets).firstOrNull()
-        else null
+        if (feedUsable && offsetsUsable) place.scheduledReminders(now).firstOrNull() else null
     val stale = state.offline || place.feed.stale(now)
     val status =
         when {

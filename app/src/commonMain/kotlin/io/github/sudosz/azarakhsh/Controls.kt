@@ -238,6 +238,7 @@ internal fun Reminders(
         }
         OutlinedButton({ platform.test(w.app, w.testBody) }) { Text(w.test) }
     }
+    QuietHours(w, state, index, now, update)
     ReminderHealth(w, platform, state, index, now)
 }
 
