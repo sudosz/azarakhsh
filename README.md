@@ -1,108 +1,151 @@
 <div align="center">
-  <img src="app/icons/azarakhsh.png" alt="" width="88">
+  <img src="screenshots/azarakhsh.png" alt="Azarakhsh opening artwork: Persian tagline, a sample outage countdown over the Tehran skyline, and a sample app screen" width="100%">
   <h1>آذرخش · Azarakhsh</h1>
-  <p dir="rtl"><strong>تا خاموشی بعدی چقدر وقت دارم؟</strong></p>
-  <p>See the next planned power outage in Tehran time and choose when to get a reminder.</p>
+  <p><strong>Know when the next planned power outage starts — and when to get ready.</strong></p>
   <p>
     <a href="https://github.com/sudosz/azarakhsh/actions/workflows/ci.yml"><img src="https://github.com/sudosz/azarakhsh/actions/workflows/ci.yml/badge.svg?branch=main" alt="Continuous Integration"></a>
     <a href="https://github.com/sudosz/azarakhsh/actions/workflows/preview.yml"><img src="https://github.com/sudosz/azarakhsh/actions/workflows/preview.yml/badge.svg?branch=main" alt="Android Preview"></a>
-    <a href="https://github.com/sudosz/azarakhsh/releases"><img src="https://img.shields.io/github/v/release/sudosz/azarakhsh?include_prereleases&amp;label=GitHub%20release&amp;color=cb8521" alt="Latest release including previews"></a>
+    <a href="https://github.com/sudosz/azarakhsh/releases"><img src="https://img.shields.io/github/v/release/sudosz/azarakhsh?include_prereleases&amp;label=GitHub%20release&amp;color=cb8521" alt="GitHub releases including previews"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-45555f" alt="GPL-3.0-only"></a>
   </p>
   <p>
     <a href="https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Phone.apk"><strong>دانلود اندروید · Android preview</strong></a>
-    &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Wear.apk">Wear OS</a>
+    &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Wear.apk">Wear OS preview</a>
     &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/tag/preview-0.1.0-2">Release notes and checksums</a>
   </p>
 </div>
 
-> **Offline preview · Build 2** uses fictional schedules and reminders. The phone APK has no internet permission or sign-in. Check [Barghe Man](https://bargheman.com/profile/blackout/my-blackouts) for your actual schedule.
+> **Downloadable offline preview · Build 2** (`preview-0.1.0-2`) is an earlier demo snapshot with fictional schedules and reminders. Its phone APK has no `INTERNET` permission or sign-in, and it does not include the newer features listed in [Optional features](#optional-features) — those require building current source. Check [Barghe Man](https://bargheman.com/profile/blackout/my-blackouts) for your actual schedule.
 
-<p dir="rtl"><strong>نسخهٔ آزمایشی آفلاین است.</strong> زمان خاموشی‌ها و یادآوری‌ها ساختگی‌اند. برای دیدن برنامهٔ واقعی، <a href="https://bargheman.com/profile/blackout/my-blackouts">برق من</a> را بررسی کنید.</p>
+<p dir="rtl"><strong>نسخهٔ آزمایشی آفلاین با دادهٔ نمونه است.</strong> زمان خاموشی‌ها و یادآوری‌ها ساختگی‌اند. برای دیدن برنامهٔ واقعی، <a href="https://bargheman.com/profile/blackout/my-blackouts">برق من</a> را بررسی کنید.</p>
 
 <div align="center">
-  <img src="screenshots/today-fa.png" alt="Persian countdown to a sample outage above the Tehran skyline" width="31%">
-  <img src="screenshots/week-en.png" alt="Weekly calendar in English with example outage windows" width="31%">
-  <img src="screenshots/today-tr.png" alt="Turkish home screen in light mode" width="31%">
+  <img src="screenshots/today-fa.png" alt="Persian Today screen with a sample outage countdown above the Tehran skyline" width="31%">
+  <img src="screenshots/week-en.png" alt="English weekly calendar with sample outage windows" width="31%">
+  <img src="screenshots/today-tr.png" alt="Turkish Today screen in light mode with sample data" width="31%">
 </div>
 
-## Try a reminder
+<p align="center"><sub>Demo screens with fictional sample data.</sub></p>
 
-<p dir="rtl">فایل <bdi>Azarakhsh-Phone.apk</bdi> را نصب کنید. «دیدن نمونهٔ آفلاین» و سپس «یادآوری‌ها» را بزنید. یادآوری‌ها را روشن کنید، اجازهٔ ارسال اعلان بدهید و «یادآوری آزمایشی در یک دقیقه» را بزنید.</p>
+**Contents:** [What it does](#what-it-does) · [Download and versions](#download-and-versions) · [Optional features](#optional-features) · [Platforms](#platforms) · [Privacy and data](#privacy-and-data) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source) · [Contributing](#contributing) · [License](#license)
 
-1. Install **Azarakhsh-Phone.apk** on Android 7 or newer. Open **Azarakhsh Preview**.
-2. Select **English → Explore offline demo → Reminders**. Turn on reminders and allow notifications.
-3. Tap **Test in 1 minute** and return to your home screen. To stop a pending test, tap **Cancel test reminder**.
-4. Turn reminders off when you finish. **Settings → Disconnect and delete data** removes sample schedules.
+## What it does
 
-Android can delay alerts. On a Redmi running Android 16 with approximate timing, a one-minute test took about 105 seconds. The countdown shows a scheduled window. It cannot detect whether power is actually out.
+Azarakhsh is a Persian-first household power-outage planner for **Tehran time** (`Asia/Tehran`). It shows the next planned outage window, a weekly calendar and the reminders you choose. Persian uses the Solar Hijri calendar; English and Turkish use Gregorian dates. An offline demo with fictional data works without an account.
 
-**Upgrading from Build 1?** The preview signing certificate changed. Uninstall only **Azarakhsh Preview** before installing Build 2. This clears its local data. Install the Wear APK only on a paired Wear OS watch and use the same preview build on both devices.
+> **Planned schedule, not live power state.** Azarakhsh displays windows reported by the electricity provider. It cannot detect whether power is actually out or restored. Countdowns, start and end reminders, and quiet hours follow the schedule; confirm changes and cancellations with the provider.
 
-## Plan ahead
+## Download and versions
 
-- **Today** shows the next start and end times. Set reminders for 60, 30, 15 or 5 minutes before an outage.
-- **Calendar** shows the week in Tehran time. Persian uses the Solar Hijri calendar. English and Turkish use Gregorian dates.
-- **Settings** switches language and theme. Try **Simulate offline mode** to see how the app marks an old schedule while keeping cached times visible.
+| Build | How to get it | What it is |
+| --- | --- | --- |
+| **Offline preview · Build 2** (`preview-0.1.0-2`) | [Android APK](https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Phone.apk) · [Wear OS APK](https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Wear.apk) · [release notes and checksums](https://github.com/sudosz/azarakhsh/releases/tag/preview-0.1.0-2) | Earlier standalone demo snapshot with fictional schedules and reminders. Phone APK has no `INTERNET` permission or sign-in. Not the current source tree. |
+| **Current source** (`0.2.3`, `main`) | [Build from source](#build-from-source) | Build the preview APKs, connected debug APKs or desktop app. The Apple project requires macOS and Xcode. |
+| **Connected build** | Private testing; not published | Experimental direct provider sign-in (SMS verification and 13-digit bill IDs), multiple homes and hourly background refresh requests. No public connected release exists; provider access and terms remain unconfirmed. |
 
-## Live sync status
+### Try the offline preview (Build 2)
 
-The connected build is private for testing. On a Redmi running Android 16, SMS verification, linked bills and a background schedule check worked. The check returned no planned outages. A real outage, its time and reminder delivery still need comparison with Barghe Man. Android delayed one scheduled check by over 100 minutes.
+1. Install `Azarakhsh-Phone.apk` on Android 7 or newer and open **Azarakhsh Preview**. Install `Azarakhsh-Wear.apk` only on a paired Wear OS watch, using the same preview build on both devices.
+2. Choose **English → Explore offline demo → Reminders** (or the equivalent Persian or Turkish labels). Turn on reminders and allow notifications.
+3. Tap **Test in 1 minute** and return to the home screen. To stop a pending test, tap **Cancel test reminder**. Turn reminders off when you finish; **Settings → Disconnect and delete data** removes sample schedules.
 
-The provider can return valid outage rows with `is_planned: false`. Azarakhsh validates the date and time fields and keeps those rows.
+<p dir="rtl">فایل <bdi>Azarakhsh-Phone.apk</bdi> را نصب کنید. «دیدن نمونهٔ آفلاین» و سپس «یادآوری‌ها» را بزنید. یادآوری‌ها را روشن کنید، اجازهٔ اعلان بدهید و «یادآوری آزمایشی در یک دقیقه» را بزنید.</p>
 
-The integration follows community examples from [B-Barq](https://github.com/hesCalledAJ/B-Barq) and [bargheman](https://github.com/Aviandot/bargheman). Third-party provider support remains unconfirmed.
+**Upgrading from Build 1?** The preview signing certificate changed. Uninstall only **Azarakhsh Preview** before installing Build 2; this clears its local data. Android can delay alerts; timing depends on OS permissions, battery settings and Do Not Disturb.
 
-### Manage multiple homes in the connected build
+## Optional features
 
-1. Choose فارسی, English or Türkçe from the globe menu. Verify your mobile number in the app.
-2. Select individual bills or **Select all**, then **Add bills**. To enter an authorized 13-digit ID manually, choose **Enter a bill ID → Add to list** first.
-3. If some schedules fail, **Retry** requests the failed selections again. **Save available homes** keeps the successful ones. For new linked bills, **Save and sync automatically** saves your selection and session before the first schedule arrives. You can close the app on Android. A pending home shows **Schedule unavailable** and has no reminders until a schedule arrives.
-4. Use **Settings → My bills** to add more places. For a different login, use **Add another account** with the account holder’s consent. A bill ID alone does not guarantee access.
-5. In **Settings**, rename or remove individual places and set reminder times for each one. The master switch controls notifications for all places.
+These options describe the current source, not the downloadable Build 2. Features marked *connected* require provider sign-in. You can set reminders per home. Saved reminders can still fire when a refresh fails; check **Last checked** before relying on the times.
 
-<p dir="rtl">پس از تأیید شماره، قبض‌های دلخواه یا «انتخاب همه» را بزنید و سپس «افزودن قبض‌ها» را انتخاب کنید. اگر برنامهٔ یک قبض دریافت نشد، دوباره تلاش کنید یا «ذخیرهٔ قبض‌های آماده» را بزنید. برای قبض‌های جدیدِ متصل به حساب، «ذخیره و همگام‌سازی خودکار» را بزنید تا بدون انتظار برای دریافت برنامه ذخیره شوند. برای تغییر نام، حذف مکان یا تنظیم یادآوری هر مکان به تنظیمات بروید.</p>
+### Reminders and planning
 
-Azarakhsh requests schedules directly from the provider. The bill list stays in memory during selection. Manual IDs require a successful schedule check before saving. There is no Azarakhsh account or relay server. If refresh fails or the last successful check is more than three hours old, the app marks the schedule out of date. Cached reminders can still fire. Confirm changes and cancellations with the provider.
+- **Times, quiet hours and pause:** choose preset or custom offsets before each outage, including at outage start. Per-home quiet hours use the Tehran clock; a pause suppresses scheduled reminders for 8 or 24 hours. Both apply to start, end and briefing reminders. Optional end-of-window reminders and a 20:00 Tehran evening briefing cover scheduled outage ends and the next day's outages.
+- **More reminder options (Android):** normal, silent or vibrate-only style; optional countdown to the scheduled start and, for at-start reminders, to the scheduled end (countdowns on Android 8+); 5-minute snooze on eligible alerts; optional battery hint when the device is under 40% and not charging (read once at delivery, no extra alarm).
+- **Change notices:** when a fresh, complete schedule changes, an optional notice describes added or canceled windows, using neutral wording when data is uncertain.
+- **Final reminder escalation (Android 8+, connected):** off by default. The last positive-lead reminder before a start can use a separate audible channel; channel settings and Do Not Disturb are respected, silent/vibrate/blocked channels are never upgraded, and only one notification is posted (no full-screen or looping). **I'm ready** in Reminders suppresses escalation for that window only; ordinary reminders still arrive.
 
-**If a schedule fails to load**, check the short label. `REQUEST` means the provider rejected the request without identifying a specific field. `BILL` means the response mentioned the bill ID. `DATE_RANGE` means it mentioned the dates. For `TIMEOUT`, try again later. Keep IDs and verification codes private.
+### Homes, watch and sharing
 
-**Testing a connected phone build?** Compare the next date and time with Barghe Man for the same bill. Leave the app in the background with internet access. On Android, allow at least one hour for the first scheduled check. After a successful background update, **Settings** shows **Last background sync** under the corresponding place. If a fetch fails, report only the short category shown in the app, such as `TIMEOUT` or `FORMAT`. Foreground refreshes can update **Last checked** without changing the background timestamp. An empty schedule alone cannot confirm that outage times are correct.
+- **Multiple homes (connected):** verify a mobile number, select bills (or add an authorized 13-digit ID), add another account with its holder's consent, then rename or remove homes and tune reminders per home.
+- **Themes and languages:** System, Light and Dark themes; Persian, English and Turkish interface.
+- **Wear OS watch reminders:** requires dual consent — enable **Watch reminders** on the phone and opt in on the watch with notification permission. The phone sends only a generic summary (numbered homes when multiple) and future reminder times and kinds; no home names, accounts, bills, provider IDs or tokens. The watch keeps the summary in memory, stores the reminder plan only after its own opt-in, and can alert locally offline from the last plan. Uses Google Play services; keep phone reminders on, and mirrored phone notifications may duplicate alerts.
+- **Calendar snapshots (Android):** exports a one-time `.ics` file of one home's fresh upcoming windows to a location you choose. It is a snapshot, not calendar sync, and will not update when the schedule changes. The file contains generic outage times only — no home name, bill ID, token or account.
+- **Family sharing and one-time Telegram (Android):** **Preview & share** shows the exact generic text, revalidates the saved schedule when you confirm, then opens the system share sheet. **Send via Telegram bot** (*connected*) sends the reviewed text once to a numeric chat ID. The app uses your bot token and chat ID to contact `https://api.telegram.org` directly, without redirects. It does not save either value or send your electricity account details. Neither feature sends automatic updates.
+- **Tasker event (Android, connected):** per-home opt-in. After an eligible scheduled pre-start reminder notification is submitted, the app sends a best-effort broadcast to package `net.dinglisch.android.taskerm` with action `io.github.sudosz.azarakhsh.action.TASKER_REMINDER` and no extras. Configure a Tasker **Intent Received** event for that exact action; Azarakhsh does not configure Tasker, send commands or guarantee receipt. The broadcast follows notification submission, not a separate schedule, and is not proof the notification was displayed.
 
-| Platform | What runs today |
+### History and status
+
+- **Private outage history and charging clue (Android, connected):** per-home opt-in manual reports (**Power went out** / **Power stayed on**) for an ongoing window or up to 24 hours after it ends, capped at 50 entries per home. Reports are stored locally; turning history off, clearing it, disconnecting, resetting or session expiry deletes them; they are never sent to Wear, sharing or Telegram. The optional charging-loss clue is observed only while the history panel is open and never records anything automatically. The schedule itself never detects power.
+- **Android home widget and desktop tray:** the Android widget shows the earliest live scheduled window using generic home numbers and stale or offline status. Desktop tray status is opt-in and refreshes while the app is running.
+
+## Platforms
+
+| Platform | Current source |
 | --- | --- |
-| Android 7+ | Public offline preview. The connected build uses Keystore-backed storage and requests hourly background work when online. Android decides when it runs. |
-| Wear OS | Android phone companion. The summary uses Google Play services. The phone handles alerts. |
-| iPhone and Apple Watch | SwiftUI host, Keychain, local notifications and WatchConnectivity. Tested in CI with an iPhone simulator. Physical devices still need verification. |
-| Windows, Linux and macOS | Desktop builds bundle Java. Keep the app running for tray reminders. The connected session ends when you quit. Schedules and settings stay in your local profile. |
+| **Android 7+** | Countdown timers and final escalation require Android 8 or newer. Connected build seals local state with Android Keystore (AES-GCM), requests hourly background work when online (Android decides when it runs) and schedules local alarms (exact when allowed, otherwise approximate). Preview phone build removes the `INTERNET` permission and disables sign-in. |
+| **Wear OS (API 26+)** | Companion to the Android phone. Receives a generic summary and optional reminder plan over Google Play services; can alert locally offline after watch opt-in. |
+| **iOS 16+ and watchOS 9+** | SwiftUI host with device-only Keychain storage, local notifications, opportunistic background refresh and a WatchConnectivity summary. CI builds, installs and launches the app on an iPhone simulator as a smoke test; physical devices still need verification. Android-only sharing, Tasker, history and local watch-reminder features are not exposed. |
+| **Windows, Linux, macOS** | Compose Desktop with a bundled Java runtime. Reminders require the app to stay running; optional tray status. The provider session lives in memory and ends on quit; saved schedules and settings stay in the local profile without account, bill ID or home name. |
+
+## Privacy and data
+
+- **No Azarakhsh account, analytics or ads.** Azarakhsh has no server of its own. In connected mode the app requests schedules directly from the electricity provider over HTTPS and keeps the session local.
+- **Local storage.** Android seals household state, alarms, snoozes and ready acknowledgements with Android Keystore AES-GCM; cloud backup and device transfer are disabled, as is cleartext traffic. iOS uses the device-only Keychain. Desktop keeps the provider session in memory and saves schedules and settings without account, bill ID or home name. The watch keeps display text in memory, stores only the reminder plan after watch opt-in, and disables backups.
+- **Explicit sharing only.** Calendar export, family share and Telegram run only when you choose them. Family share and Telegram show a preview and revalidate the saved schedule when you confirm; calendar export saves a one-time `.ics` snapshot through the system picker. The shared schedule omits home names, bill IDs, provider IDs and account credentials. Telegram receives the bot token, destination chat ID and reviewed message when you tap **Send**. The app does not save the token or chat ID.
+- **Private history.** Outage reports and the charging-loss clue stay on the device, are never sent to Wear, sharing or Telegram, and are deleted when history is turned off, cleared or disconnected, on reset, or when a session expires.
+- **Keep private data out of reports.** Never post phone numbers, bill IDs, SMS codes, bot tokens or household schedules in issues, screenshots or logs; use fictional sample data.
+
+## Troubleshooting
+
+- **Alerts are late or missing.** Android may delay inexact alarms; allow exact alarms if offered, check notification permission, channel settings and Do Not Disturb, and try **Test in 1 minute** in the offline demo. Watch reminders need both the phone toggle and watch consent plus notification permission; mirrored phone notifications may duplicate watch alerts.
+- **A feature from this README is missing.** You may have installed downloadable Build 2 rather than building current source. Build 2 uses a different signing certificate from Build 1: uninstall **Azarakhsh Preview** before installing Build 2, and keep phone and watch previews on the same build.
+- **Schedule is out of date or refresh fails.** A failed refresh or a last successful check older than three hours marks the schedule out of date; cached reminders can still fire. In the connected build, background refresh is an hourly WorkManager request and Android decides when it runs. Only a background run updates **Last background sync**; foreground refresh updates **Last checked**. Confirm changes and cancellations with the provider.
+- **Connected sign-in or bill error.** Check the short label shown in the app: `REQUEST` means the request was rejected without naming a field; `BILL` or `DATE_RANGE` means the response mentioned the bill ID or dates; `TIMEOUT` or `NETWORK` can be retried later; `SESSION` needs sign-in again; `RATE_LIMIT` means wait before retrying; `PARTIAL` or `FORMAT` means an incomplete or malformed response. Keep IDs and verification codes private.
+- **Desktop or Apple reminders.** On Windows, Linux and macOS keep the app running for tray reminders; the connected session ends when you quit and must be signed in again. Apple builds are smoke-tested in CI on an iPhone simulator; physical devices still need verification.
 
 ## Build from source
 
-Install JDK 17 and Android SDK platform 35 with build tools 35.0.0. Set `ANDROID_HOME` or configure `local.properties`. On Windows, use `gradlew.bat`.
+Install JDK 17 and Android SDK platform 35 with build tools 35.0.0. Set `ANDROID_HOME` or configure `local.properties`. On Windows use `gradlew.bat`.
 
 ```sh
 ./gradlew checkProject
 ./gradlew :app:assemblePreview :wear:assemblePreview
+./gradlew :app:assembleDebug :wear:assembleDebug
 ./gradlew :app:run
 ```
 
-The preview APKs are in `app/build/outputs/apk/preview/` and `wear/build/outputs/apk/preview/`. The desktop command starts the connected build. Choose **Explore offline demo** for fictional data.
+- `checkProject` runs shared desktop tests, Android lint for app and Wear, debug APK builds and Wear unit tests. CI also checks formatting, desktop packages, Apple simulator build, CodeQL and commit policy.
+- Preview APKs are in `app/build/outputs/apk/preview/` and `wear/build/outputs/apk/preview/`. Preview builds install as **Azarakhsh Preview** with fictional demo data and no sign-in; keep phone and watch builds signed with the same identity.
+- Debug APKs are in `app/build/outputs/apk/debug/` and `wear/build/outputs/apk/debug/`; the Android debug build enables the connected sign-in flow.
+- `./gradlew :app:run` starts the desktop app; choose **Explore offline demo** for fictional data or use the connected flow.
 
 <details>
 <summary>Desktop installers, Apple builds and release signing</summary>
 
-Build on each target OS with `./gradlew :app:packageReleaseDistributionForCurrentOS`. Linux packaging requires fakeroot and rpm. ProGuard shrinks the app and jlink bundles its runtime.
+**Desktop installers.** Build on each target OS with `./gradlew :app:packageReleaseDistributionForCurrentOS`. Formats are `.dmg` (macOS), `.msi` (Windows) and `.deb`/`.rpm` (Linux; requires `fakeroot` and `rpm`). ProGuard shrinks the app and jlink bundles its Java runtime. CI builds desktop packages for Linux, Windows and macOS as workflow artifacts.
 
-On macOS, install Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run `cd apple && xcodegen generate && open Azarakhsh.xcodeproj`. Select the Azarakhsh scheme. Device builds need a signing team.
+**Apple builds.** On macOS install Xcode and XcodeGen, then run:
 
-The [Release workflow](.github/workflows/release.yml) creates a draft for review. For CI signing, the release environment uses `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. The signing step checks the package ID, release version and certificate fingerprint on both APKs. Missing signing credentials stop the release. Keep keys and backups outside the repository.
+```sh
+cd apple
+xcodegen generate
+open Azarakhsh.xcodeproj
+```
+
+Select the **Azarakhsh** scheme. Device builds need a signing team. CI builds, installs and launches the app on an iPhone simulator and uploads a screenshot; physical devices still need verification.
+
+**Release signing.** `.github/workflows/release.yml` runs on `v*` tags or manual dispatch and prepares a **draft** GitHub release for review with build artifacts, a source archive and `SHA256SUMS`. Android signing uses the release environment secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; missing credentials fail the job, and signing verifies the package ID, version and certificate fingerprint on both APKs. Keep signing keys and backups outside the repository.
 
 </details>
 
-## Contribute
+## Contributing
 
-[Report a problem](https://github.com/sudosz/azarakhsh/issues/new) with the build, OS version, steps and expected behavior. **Keep phone numbers, bill IDs, SMS codes, tokens and household schedules private.** Use fictional data in screenshots and tests.
+- Open an issue with the build or source version, platform and OS version, steps and expected versus actual behavior. Remove phone numbers, bill IDs, SMS codes, tokens and household schedules; use fictional data in screenshots and tests.
+- Use scoped Conventional Commit subjects such as `fix(schedule): preserve overnight alerts`; the same rule is enforced on pull request titles.
+- Format Kotlin with ktfmt 0.65.1 and `--kotlinlang-style`. Run `./gradlew checkProject` before opening a pull request; CI runs formatting, tests, lint, desktop builds, Apple simulator build, CodeQL and commit policy checks.
 
-Use scoped Conventional Commits such as `fix(schedule): preserve overnight alerts`. Format Kotlin with ktfmt 0.65.1 and `--kotlinlang-style`. Run `./gradlew checkProject` before opening a pull request.
+## License
 
-Created and maintained by [sudosz](https://github.com/sudosz). Copyright © 2026 sudosz. [GPL-3.0-only](LICENSE) · [Vazirmatn](https://github.com/rastikerdar/vazirmatn) under the [SIL Open Font License](app/src/commonMain/composeResources/files/Vazirmatn-OFL.txt).
+Created and maintained by **sudosz**. Copyright © 2026 sudosz.
+
+Source code is licensed under [GPL-3.0-only](LICENSE). The bundled Vazirmatn font is distributed under the SIL Open Font License 1.1; see [Vazirmatn-OFL.txt](app/src/commonMain/composeResources/files/Vazirmatn-OFL.txt).
