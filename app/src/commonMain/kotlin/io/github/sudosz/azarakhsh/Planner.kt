@@ -207,5 +207,5 @@ private fun mergeSchedules(cached: Schedule, incoming: Schedule, complete: Boole
 
 internal fun Outage.hasValidWindow(): Boolean = start < end
 
-private fun Schedule.isValid(): Boolean =
+internal fun Schedule.isValid(): Boolean =
     from < until && outages.all { it.hasValidWindow() && it.start >= from && it.end <= until }

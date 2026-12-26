@@ -194,9 +194,9 @@ internal val Words.quietSame
 internal val Words.quietScope
     get() =
         choose(
-            "فقط روی یادآوری‌های برنامه‌ریزی‌شدهٔ خاموشی برای این مکان اعمال می‌شود. مکان‌های دیگر، هشدارهای تغییر برنامه و یادآوری آزمایشی تحت تأثیر نیستند. ساعت‌ها به وقت تهران است.",
-            "Applies only to scheduled outage reminders for this home. Other homes, schedule-change alerts and test reminders are unaffected. Times use Tehran’s clock.",
-            "Yalnızca bu yerin planlı kesinti hatırlatıcılarına uygulanır. Diğer yerler, program değişikliği uyarıları ve test hatırlatıcıları etkilenmez. Saatler Tahran saatine göredir.",
+            "روی یادآوری‌های برنامه‌ریزی‌شدهٔ خاموشی و اعلان‌های جزئی تغییر برنامه برای این مکان اعمال می‌شود. مکان‌های دیگر، هشدارهای کلی تغییر برنامه و یادآوری آزمایشی تحت تأثیر نیستند. ساعت‌ها به وقت تهران است.",
+            "Applies to scheduled outage reminders and detailed schedule-change notices for this home. Other homes, basic schedule-change alerts and test reminders are unaffected. Times use Tehran’s clock.",
+            "Bu yerin planlı kesinti hatırlatıcılarına ve ayrıntılı program değişikliği bildirimlerine uygulanır. Diğer yerler, temel program değişikliği uyarıları ve test hatırlatıcıları etkilenmez. Saatler Tahran saatine göredir.",
         )
 
 internal val Words.quietCollapsed

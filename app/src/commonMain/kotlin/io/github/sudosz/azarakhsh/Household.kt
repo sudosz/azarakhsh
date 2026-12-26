@@ -61,6 +61,7 @@ internal data class Place(
     val allowSnooze: Boolean = false,
     val remindAtEnd: Boolean = false,
     val eveningBriefing: Boolean = false,
+    val detailedChangeNotices: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -235,6 +236,7 @@ internal suspend fun syncWithFetcher(
     platform: Platform,
     background: Boolean = false,
     onlyBill: String? = null,
+    clock: () -> Long = { nowMs() },
     fetch: suspend (Account, Long) -> FetchResult,
 ) = syncing.withLock {
     val initial = load(platform)
@@ -254,7 +256,7 @@ internal suspend fun syncWithFetcher(
         val key = account.bill to account.token
         results[key] =
             try {
-                fetch(account, nowMs())
+                fetch(account, clock())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -262,22 +264,25 @@ internal suspend fun syncWithFetcher(
             }
         if (results[key]?.issue == FetchIssue.RATE_LIMIT) break
     }
+    val completedAt = clock()
 
     // Re-read after the network round trips so disconnect and preference changes win.
     val state = load(platform)
     if (state.demo || state.places.isEmpty()) return@withLock
-    var changed = false
+    val words = Words(state.language)
+    val messages = mutableListOf<ChangeMessage>()
+    var hasGenericChange = false
     val places =
-        state.places.mapNotNull { place ->
-            val account = place.account ?: return@mapNotNull place
+        state.places.mapIndexedNotNull { index, place ->
+            val account = place.account ?: return@mapIndexedNotNull place
             val key = account.bill to account.token
-            val result = results[key] ?: return@mapNotNull place
+            val result = results[key] ?: return@mapIndexedNotNull place
             if (
                 initial.places.none {
                     it.account?.bill == account.bill && it.account.token == account.token
                 }
             ) {
-                return@mapNotNull place
+                return@mapIndexedNotNull place
             }
 
             val issue = result.issue
@@ -291,14 +296,27 @@ internal suspend fun syncWithFetcher(
                         update
                     },
                 )
-            if (feed.status == SyncStatus.REVOKED) return@mapNotNull null
+            if (feed.status == SyncStatus.REVOKED) return@mapIndexedNotNull null
             if (issue == FetchIssue.PARTIAL) feed = feed.copy(status = SyncStatus.STALE)
-            if (
+            val changed =
                 feed.status == SyncStatus.FRESH &&
                     feed.schedule?.outages.orEmpty().toSet() !=
                         place.feed.schedule?.outages.orEmpty().toSet()
-            ) {
-                changed = true
+            if (place.detailedChangeNotices) {
+                val change =
+                    acceptedCompleteSchedules(place.feed, update, issue, feed, completedAt)?.let {
+                        (before, after) ->
+                        scheduleChange(before, after, completedAt)
+                    }
+                if (change != null && place.reminderAllowed(completedAt)) {
+                    messages +=
+                        ChangeMessage(
+                            words.changePlace(index),
+                            words.scheduleChangeText(change),
+                        )
+                }
+            } else if (changed) {
+                hasGenericChange = true
             }
             val backgroundStamp =
                 if (
@@ -321,11 +339,24 @@ internal suspend fun syncWithFetcher(
             )
         }
     save(platform, state.copy(places = places))
-    if (changed && state.notify && platform.enabled()) {
-        val words = Words(state.language)
-        platform.test(words.changeAlert, words.changed)
+    if ((messages.isNotEmpty() || hasGenericChange) && state.notify && platform.enabled()) {
+        when {
+            messages.isEmpty() -> platform.test(words.changeAlert, words.changed)
+            messages.size == 1 && !hasGenericChange -> {
+                val only = messages.single()
+                platform.test("${words.changeAlert} · ${only.label}", only.detail)
+            }
+            else -> {
+                val lines =
+                    messages.map { "${it.label} · ${it.detail}" } +
+                        if (hasGenericChange) listOf(words.changed) else emptyList()
+                platform.test(words.changeAlert, lines.joinToString("\n"))
+            }
+        }
     }
 }
+
+private data class ChangeMessage(val label: String, val detail: String)
 
 private data class WatchEntry(val index: Int, val place: Place, val next: Outage?)
 

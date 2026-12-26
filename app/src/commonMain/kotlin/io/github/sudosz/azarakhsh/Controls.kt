@@ -240,6 +240,11 @@ internal fun Reminders(
     }
     QuietHours(w, state, index, now, update)
     Panel {
+        Toggle(w.changeDetailsTitle, place.detailedChangeNotices, w.changeDetailsNote) { on ->
+            update(state.withDetailedChangeNotices(index, on))
+        }
+    }
+    Panel {
         Toggle(w.endReminderTitle, place.remindAtEnd, w.endReminderNote) { on ->
             update(state.withEndReminder(index, on))
         }
