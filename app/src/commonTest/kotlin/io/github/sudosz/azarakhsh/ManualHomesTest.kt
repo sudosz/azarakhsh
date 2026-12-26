@@ -564,7 +564,12 @@ class ManualHomesTest {
             FetchResult(Update.Snapshot(providerSchedule.copy(revision = 2, checkedAt = now)))
         }
         assertEquals(0, fetchCalls)
-        assertEquals(selected, load(localDevice))
+        val restored = load(localDevice)
+        val selectedPlace = selected.places.single()
+        val restoredPlace = restored.places.single()
+        assertEquals(Json.encodeToString(selected), Json.encodeToString(restored))
+        assertEquals(selectedPlace.account?.token, restoredPlace.account?.token)
+        assertEquals(selectedPlace.account?.bill, restoredPlace.account?.bill)
         assertEquals(0, localDevice.changes)
         assertTrue(localDevice.changeDetails.isEmpty())
 
@@ -599,7 +604,8 @@ class ManualHomesTest {
         assertTrue(after.manualReminders)
         assertEquals(providerSchedule, after.feed.schedule)
         assertEquals(providerPlace.feed.status, after.feed.status)
-        assertEquals(providerPlace.account, after.account)
+        assertEquals(providerPlace.account?.token, after.account?.token)
+        assertEquals(providerPlace.account?.bill, after.account?.bill)
         assertEquals(55L, after.lastBackgroundSync)
         assertEquals(0, switchDevice.changes)
         assertTrue(switchDevice.changeDetails.isEmpty())
@@ -741,13 +747,16 @@ class ManualHomesTest {
         val en = Words(Language.EN)
 
         val snapshot = assertNotNull(state.calendarSnapshot(0, now))
+        val physicalLines = snapshot.content.removeSuffix("\r\n").split("\r\n")
+        assertTrue(physicalLines.all { it.encodeToByteArray().size <= ICS_MAX_LINE_OCTETS })
+        val logicalLines = snapshot.content.replace("\r\n ", "").removeSuffix("\r\n").split("\r\n")
         assertTrue(
-            snapshot.content.contains(
+            logicalLines.contains(
                 "SUMMARY:" + escapeIcsText(en.calendarEventSummary(false, manual = true)),
             ),
         )
         assertTrue(
-            snapshot.content.contains(
+            logicalLines.contains(
                 "DESCRIPTION:" + escapeIcsText(en.calendarEventDescription(false, manual = true)),
             ),
         )
