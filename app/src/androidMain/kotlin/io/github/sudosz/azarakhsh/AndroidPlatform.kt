@@ -48,6 +48,7 @@ class AndroidPlatform(
         prefs.edit { putString(AndroidPrefs.KEY_STATE, sealed) }
         BackgroundRefresh.setEnabled(appContext, connected(this))
         WearPublisher.publish(appContext, this)
+        runCatching { HomeWidgets.refreshAll(appContext, value) }
     }
 
     override fun schedule(alerts: List<Alert>) {

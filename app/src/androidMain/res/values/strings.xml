@@ -7,4 +7,6 @@
     <string name="notification_channel_reminders_silent_description">Outage warnings without sound or vibration</string>
     <string name="notification_channel_reminders_vibrate">Vibrating outage reminders</string>
     <string name="notification_channel_reminders_vibrate_description">Outage warnings that vibrate without sound</string>
+    <string name="widget_label">Azarakhsh outage status</string>
+    <string name="widget_description">Next scheduled outage from your saved homes. Tap to open Azarakhsh.</string>
 </resources>

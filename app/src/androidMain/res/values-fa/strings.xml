@@ -7,4 +7,6 @@
     <string name="notification_channel_reminders_silent_description">هشدار خاموشی بدون صدا و لرزش</string>
     <string name="notification_channel_reminders_vibrate">یادآوری‌های لرزشی</string>
     <string name="notification_channel_reminders_vibrate_description">هشدار خاموشی با لرزش و بدون صدا</string>
+    <string name="widget_label">وضعیت خاموشی آذرخش</string>
+    <string name="widget_description">پنجرهٔ خاموشی زمان‌بندی‌شدهٔ بعدی از خانه‌های ذخیره‌شده. برای باز کردن آذرخش بزنید.</string>
 </resources>

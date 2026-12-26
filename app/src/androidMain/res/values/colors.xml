@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="notification_accent">#FFC367</color>
+    <color name="widget_surface">#FF1B1D20</color>
+    <color name="widget_on_surface">#FFF6F6F6</color>
+    <color name="widget_muted">#FFB5B7BD</color>
+    <color name="widget_outline">#FF303236</color>
+    <color name="widget_badge_text">#FF161614</color>
 </resources>
