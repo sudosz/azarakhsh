@@ -62,15 +62,18 @@ These options describe the current source, not the downloadable Build 2. Feature
 - **Times, quiet hours and pause:** choose preset or custom offsets before each outage, including at outage start. Per-home quiet hours use the Tehran clock; a pause suppresses scheduled reminders for 8 or 24 hours. Both apply to start, end and briefing reminders. Optional end-of-window reminders and a 20:00 Tehran evening briefing cover scheduled outage ends and the next day's outages.
 - **More reminder options (Android):** normal, silent or vibrate-only style; optional countdown to the scheduled start and, for at-start reminders, to the scheduled end (countdowns on Android 8+); 5-minute snooze on eligible alerts; optional battery hint when the device is under 40% and not charging (read once at delivery, no extra alarm).
 - **Change notices:** when a fresh, complete schedule changes, an optional notice describes added or canceled windows, using neutral wording when data is uncertain.
-- **Final reminder escalation (Android 8+, connected):** off by default. The last positive-lead reminder before a start can use a separate audible channel; channel settings and Do Not Disturb are respected, silent/vibrate/blocked channels are never upgraded, and only one notification is posted (no full-screen or looping). **I'm ready** in Reminders suppresses escalation for that window only; ordinary reminders still arrive.
+- **Final reminder escalation (Android 8+, connected):** off by default. The last positive-lead reminder before a start can use a separate audible channel; channel settings and Do Not Disturb are respected, silent/vibrate/blocked channels are never upgraded, and only one notification is posted. **I'm ready** before the reminder suppresses escalation for that window only. A separate **Final alarm** option requests repeated sound until you dismiss it, tap **Stop alarm**, or reach the earlier of 60 seconds and the scheduled start. It requires audible channels, no Do Not Disturb, and no active start countdown. Android controls the sound and timing.
 
 ### Homes, watch and sharing
 
 - **Multiple homes (connected):** verify a mobile number, select bills (or add an authorized 13-digit ID), add another account with its holder's consent, then rename or remove homes and tune reminders per home.
 - **Themes and languages:** System, Light and Dark themes; Persian, English and Turkish interface.
-- **Wear OS watch reminders:** requires dual consent — enable **Watch reminders** on the phone and opt in on the watch with notification permission. The phone sends only a generic summary (numbered homes when multiple) and future reminder times and kinds; no home names, accounts, bills, provider IDs or tokens. The watch keeps the summary in memory, stores the reminder plan only after its own opt-in, and can alert locally offline from the last plan. Uses Google Play services; keep phone reminders on, and mirrored phone notifications may duplicate alerts.
+- **Wear OS watch reminders:** requires dual consent — enable **Watch reminders** on the phone and opt in on the watch with notification permission. The phone sends only a generic summary (numbered homes when multiple) and future reminder times and kinds; no home names, accounts, bills, provider IDs or tokens. The watch keeps the summary in memory, stores the reminder plan only after its own opt-in, and can alert locally offline from the last plan. Eligible native reminders can be snoozed once for five minutes. Phone mirroring may duplicate alerts. Optional mirror suppression applies only to matching reminders after Google Play services accepts the plan. That is **not** confirmation the watch received it: a disconnected watch may miss the alert. Leave suppression off if you rely on mirroring.
 - **Calendar snapshots (Android):** exports a one-time `.ics` file of one home's fresh upcoming windows to a location you choose. It is a snapshot, not calendar sync, and will not update when the schedule changes. The file contains generic outage times only — no home name, bill ID, token or account.
+- **Calendar sync (Android, connected):** separate from `.ics` export. Choose a writable calendar per home and grant calendar access only if you want automatic updates. Fresh schedules reconcile app-created events within their coverage. Past events and events you edit are left alone. Turning sync off leaves existing events in place. Anyone who can read the calendar may see outage times, including through its cloud service.
 - **Family sharing and one-time Telegram (Android):** **Preview & share** shows the exact generic text, revalidates the saved schedule when you confirm, then opens the system share sheet. **Send via Telegram bot** (*connected*) sends the reviewed text once to a numeric chat ID. The app uses your bot token and chat ID to contact `https://api.telegram.org` directly, without redirects. It does not save either value or send your electricity account details. Neither feature sends automatic updates.
+- **Telegram sandbox (Android, connected):** enable it for one home under Reminders. After an eligible pre-start alert, the app records a sample `sendMessage` payload locally with a fictional `sandbox` recipient. Review or clear the last sample there. No token, bot or network request is involved. The separate one-time send above is the only live Telegram option.
+- **Home Assistant and MQTT (Android, connected):** configure a private HTTPS webhook and then enable it for the selected home. See [Route a reminder to MQTT](#route-a-reminder-to-mqtt). This is separate from the Telegram sandbox.
 - **Tasker event (Android, connected):** per-home opt-in. After an eligible scheduled pre-start reminder notification is submitted, the app sends a best-effort broadcast to package `net.dinglisch.android.taskerm` with action `io.github.sudosz.azarakhsh.action.TASKER_REMINDER` and no extras. Configure a Tasker **Intent Received** event for that exact action; Azarakhsh does not configure Tasker, send commands or guarantee receipt. The broadcast follows notification submission, not a separate schedule, and is not proof the notification was displayed.
 
 ### History and status
@@ -91,9 +94,38 @@ These options describe the current source, not the downloadable Build 2. Feature
 
 - **No Azarakhsh account, analytics or ads.** Azarakhsh has no server of its own. In connected mode the app requests schedules directly from the electricity provider over HTTPS and keeps the session local.
 - **Local storage.** Android seals household state, alarms, snoozes and ready acknowledgements with Android Keystore AES-GCM; cloud backup and device transfer are disabled, as is cleartext traffic. iOS uses the device-only Keychain. Desktop keeps the provider session in memory and saves schedules and settings without account, bill ID or home name. The watch keeps display text in memory, stores only the reminder plan after watch opt-in, and disables backups.
-- **Explicit sharing only.** Calendar export, family share and Telegram run only when you choose them. Family share and Telegram show a preview and revalidate the saved schedule when you confirm; calendar export saves a one-time `.ics` snapshot through the system picker. The shared schedule omits home names, bill IDs, provider IDs and account credentials. Telegram receives the bot token, destination chat ID and reviewed message when you tap **Send**. The app does not save the token or chat ID.
+- **Explicit sharing only.** Calendar sync and Home Assistant can run automatically only after you opt in. Keep webhook URLs private; the path is a credential. Calendar export, family share and live Telegram sends run only when you choose them. Family share and Telegram show a preview and revalidate the saved schedule when you confirm; calendar export saves a one-time `.ics` snapshot through the system picker. The shared schedule omits home names, bill IDs, provider IDs and account credentials. Telegram receives the bot token, destination chat ID and reviewed message when you tap **Send**. The app does not save the token or chat ID.
 - **Private history.** Outage reports and the charging-loss clue stay on the device, are never sent to Wear, sharing or Telegram, and are deleted when history is turned off, cleared or disconnected, on reset, or when a session expires.
 - **Keep private data out of reports.** Never post phone numbers, bill IDs, SMS codes, bot tokens or household schedules in issues, screenshots or logs; use fictional sample data.
+
+### Route a reminder to MQTT
+
+Use an existing Home Assistant installation with HTTPS and its MQTT integration configured. The phone sends only `{"event":"planned_reminder"}`. Home Assistant publishes to your broker; the phone never needs MQTT credentials. The event means a reminder was submitted, **not** that electricity went out. Do not use it as a power sensor or to switch safety-critical equipment.
+
+1. Generate a long random webhook ID (letters, digits, `_` or `-`, 8–128 characters). Store it as `azarakhsh_webhook_id` in Home Assistant's `secrets.yaml`.
+2. Add this automation to `automations.yaml`. Keep local-only access unless you have a separate secure access plan.
+
+```yaml
+- alias: Azarakhsh planned reminder
+  triggers:
+    - trigger: webhook
+      webhook_id: !secret azarakhsh_webhook_id
+      allowed_methods: [POST]
+      local_only: true
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.json.event | default('') == 'planned_reminder' }}"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: azarakhsh/reminders
+        payload: planned_reminder
+        retain: false
+```
+
+3. In the home's reminder settings, save `https://YOUR-HOST/api/webhook/YOUR-ID` using your trusted server and secret. Enable the webhook separately. Disable it before changing destinations; clear the saved address to remove the credential.
+
+Delivery is best effort. A fresh schedule, enabled notifications, an allowed channel and a timely pre-start reminder are required. Snoozes, preview tests and stale reminders do not send events. Work delayed by five minutes or until the outage starts is discarded. The app does not retry failed sends.
 
 ## Troubleshooting
 
@@ -115,6 +147,7 @@ Install JDK 17 and Android SDK platform 35 with build tools 35.0.0. Set `ANDROID
 ```
 
 - `checkProject` runs shared desktop tests, Android lint for app and Wear, debug APK builds and Wear unit tests. CI also checks formatting, desktop packages, Apple simulator build, CodeQL and commit policy.
+- Run `python3 -B -m unittest scripts.test_acceptance_reminders_unit` to test the Android driver without a device. For actual reminder delivery use **Actions → Android Reminder Acceptance → Run workflow** on a disposable API 34 or 35 emulator. It installs a separate `.acceptance` app without internet or calendar permissions and uses synthetic schedules to check denied and granted access, locked-screen edits, cancellation and reboot. Never run either emulator script on a personal device. These checks do not cover a paired watch or live provider.
 - Preview APKs are in `app/build/outputs/apk/preview/` and `wear/build/outputs/apk/preview/`. Preview builds install as **Azarakhsh Preview** with fictional demo data and no sign-in; keep phone and watch builds signed with the same identity.
 - Debug APKs are in `app/build/outputs/apk/debug/` and `wear/build/outputs/apk/debug/`; the Android debug build enables the connected sign-in flow.
 - `./gradlew :app:run` starts the desktop app; choose **Explore offline demo** for fictional data or use the connected flow.
