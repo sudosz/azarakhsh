@@ -288,6 +288,226 @@ internal data class WearWatchStoreState(
 }
 
 internal const val WEAR_DELIVERY_GRACE_MS = 5 * 60_000L
+internal const val WEAR_SNOOZE_DELAY_MS = 5 * 60_000L
+internal const val WEAR_SNOOZE_LIMIT = WearReminderPlan.LIMIT
+
+internal data class WearSnoozeNotice(
+    val reminder: WearReminder,
+    val planTimestamp: Long,
+    val postedAt: Long,
+)
+
+internal data class WearSnoozeRecord(
+    val reminder: WearReminder,
+    val planTimestamp: Long,
+    val dueAt: Long,
+)
+
+/**
+ * Watch-local snooze bookkeeping. Notices remember only timely native notifications already posted
+ * so their one-time action cannot be replayed; pending records remember one future five-minute
+ * follow-up each. Both carry only generic kind/time values and are wiped on revocation or replan.
+ */
+internal data class WearSnoozeState(
+    val notices: List<WearSnoozeNotice> = emptyList(),
+    val pending: List<WearSnoozeRecord> = emptyList(),
+) {
+    companion object {
+        val EMPTY = WearSnoozeState()
+    }
+}
+
+internal sealed interface WearSnoozeDecision {
+    data object Ignored : WearSnoozeDecision
+
+    data class Scheduled(
+        val record: WearSnoozeRecord,
+        val nextState: WearSnoozeState,
+    ) : WearSnoozeDecision
+}
+
+internal sealed interface WearSnoozeDeliveryDecision {
+    data object Ignored : WearSnoozeDeliveryDecision
+
+    data object Early : WearSnoozeDeliveryDecision
+
+    data class LateDropped(val nextState: WearSnoozeState) : WearSnoozeDeliveryDecision
+
+    data class Deliver(val due: WearSnoozedDue) : WearSnoozeDeliveryDecision
+}
+
+internal data class WearSnoozedDue(
+    val reminder: WearReminder,
+    val planTimestamp: Long,
+    val dueAt: Long,
+    val nextState: WearSnoozeState,
+)
+
+internal object WearSnoozePolicy {
+    fun isTimely(reminder: WearReminder, at: Long): Boolean =
+        reminder.at > 0L && at >= reminder.at && at - reminder.at < WEAR_DELIVERY_GRACE_MS
+
+    /**
+     * Records eligibility only for a timely notification that was actually posted under the current
+     * plan generation. Duplicate calls are idempotent and older-plan notices are pruned so a stale
+     * snooze action cannot outlive a replan.
+     */
+    fun rememberNotice(
+        state: WearSnoozeState,
+        planEnabled: Boolean,
+        planTimestamp: Long,
+        reminder: WearReminder,
+        postedAt: Long,
+    ): WearSnoozeState? {
+        if (!planEnabled || planTimestamp <= 0L) return null
+        if (!isTimely(reminder, postedAt)) return null
+        if (
+            state.notices.any {
+                it.reminder == reminder && it.planTimestamp == planTimestamp
+            }
+        ) {
+            return state
+        }
+        val notices =
+            (state.notices.filter {
+                    it.planTimestamp == planTimestamp && isTimely(it.reminder, it.postedAt)
+                } + WearSnoozeNotice(reminder, planTimestamp, postedAt))
+                .sortedWith(
+                    compareBy<WearSnoozeNotice> { it.postedAt }
+                        .thenBy { it.reminder.at }
+                        .thenBy { it.reminder.kind.code },
+                )
+                .takeLast(WEAR_SNOOZE_LIMIT)
+        return state.copy(notices = notices)
+    }
+
+    /**
+     * Consumes one matching notice and creates one five-minute follow-up from [now]. Missing
+     * consent/permission/plan, a mismatched plan generation, a consumed action or a replay is
+     * ignored without creating alarms.
+     */
+    fun schedule(
+        state: WearSnoozeState,
+        planEnabled: Boolean,
+        planTimestamp: Long,
+        consent: Boolean,
+        notificationsEnabled: Boolean,
+        reminder: WearReminder,
+        actionPlanTimestamp: Long,
+        now: Long,
+    ): WearSnoozeDecision {
+        if (!consent || !notificationsEnabled || !planEnabled || planTimestamp <= 0L) {
+            return WearSnoozeDecision.Ignored
+        }
+        if (actionPlanTimestamp != planTimestamp || now <= 0L) {
+            return WearSnoozeDecision.Ignored
+        }
+        val noticeIndex =
+            state.notices.indexOfFirst {
+                it.reminder == reminder &&
+                    it.planTimestamp == planTimestamp &&
+                    isTimely(it.reminder, it.postedAt)
+            }
+        if (noticeIndex < 0) return WearSnoozeDecision.Ignored
+        if (state.pending.any { it.reminder == reminder && it.planTimestamp == planTimestamp }) {
+            return WearSnoozeDecision.Ignored
+        }
+        if (state.pending.size >= WEAR_SNOOZE_LIMIT) return WearSnoozeDecision.Ignored
+        val dueAt =
+            if (now > Long.MAX_VALUE - WEAR_SNOOZE_DELAY_MS) {
+                Long.MAX_VALUE
+            } else {
+                now + WEAR_SNOOZE_DELAY_MS
+            }
+        if (dueAt <= now) return WearSnoozeDecision.Ignored
+        val record = WearSnoozeRecord(reminder, planTimestamp, dueAt)
+        val pending =
+            (state.pending + record)
+                .sortedWith(
+                    compareBy<WearSnoozeRecord> { it.dueAt }
+                        .thenBy { it.reminder.at }
+                        .thenBy { it.reminder.kind.code },
+                )
+                .takeLast(WEAR_SNOOZE_LIMIT)
+        val next =
+            state.copy(
+                notices = state.notices.filterIndexed { index, _ -> index != noticeIndex },
+                pending = pending,
+            )
+        return WearSnoozeDecision.Scheduled(record, next)
+    }
+
+    /**
+     * Validates a snooze delivery alarm against the still-current plan generation. Early broadcasts
+     * leave the record intact; a delivered or too-late broadcast consumes it exactly once so
+     * duplicate alarms or redelivery cannot post twice.
+     */
+    fun deliver(
+        state: WearSnoozeState,
+        planEnabled: Boolean,
+        planTimestamp: Long,
+        consent: Boolean,
+        notificationsEnabled: Boolean,
+        reminder: WearReminder,
+        actionPlanTimestamp: Long,
+        actionDueAt: Long,
+        now: Long,
+    ): WearSnoozeDeliveryDecision {
+        if (!consent || !notificationsEnabled || !planEnabled || planTimestamp <= 0L) {
+            return WearSnoozeDeliveryDecision.Ignored
+        }
+        if (actionPlanTimestamp != planTimestamp || actionDueAt <= 0L) {
+            return WearSnoozeDeliveryDecision.Ignored
+        }
+        val index =
+            state.pending.indexOfFirst {
+                it.reminder == reminder &&
+                    it.planTimestamp == actionPlanTimestamp &&
+                    it.dueAt == actionDueAt
+            }
+        if (index < 0) return WearSnoozeDeliveryDecision.Ignored
+        if (now < actionDueAt) return WearSnoozeDeliveryDecision.Early
+        val next = state.copy(pending = state.pending.filterIndexed { i, _ -> i != index })
+        if (now - actionDueAt >= WEAR_DELIVERY_GRACE_MS) {
+            return WearSnoozeDeliveryDecision.LateDropped(next)
+        }
+        return WearSnoozeDeliveryDecision.Deliver(
+            WearSnoozedDue(reminder, actionPlanTimestamp, actionDueAt, next),
+        )
+    }
+
+    /** Drops records/notices from older plans or with expired delivery times, keeping the rest. */
+    fun reconcile(
+        state: WearSnoozeState,
+        planEnabled: Boolean,
+        planTimestamp: Long,
+        consent: Boolean,
+        now: Long,
+    ): WearSnoozeState {
+        if (!consent || !planEnabled || planTimestamp <= 0L) return WearSnoozeState.EMPTY
+        val notices =
+            state.notices
+                .filter {
+                    it.planTimestamp == planTimestamp && isTimely(it.reminder, it.postedAt)
+                }
+                .sortedWith(
+                    compareBy<WearSnoozeNotice> { it.postedAt }
+                        .thenBy { it.reminder.at }
+                        .thenBy { it.reminder.kind.code },
+                )
+                .takeLast(WEAR_SNOOZE_LIMIT)
+        val pending =
+            state.pending
+                .filter { it.planTimestamp == planTimestamp && it.dueAt > now }
+                .sortedWith(
+                    compareBy<WearSnoozeRecord> { it.dueAt }
+                        .thenBy { it.reminder.at }
+                        .thenBy { it.reminder.kind.code },
+                )
+                .take(WEAR_SNOOZE_LIMIT)
+        return WearSnoozeState(notices, pending)
+    }
+}
 
 internal sealed interface WearDeliveryDecision {
     data object Ignored : WearDeliveryDecision
@@ -368,8 +588,112 @@ private fun String.flagOrNull(): Boolean? =
         else -> null
     }
 
+internal fun encodeWearSnoozeState(state: WearSnoozeState): String = buildString {
+    append(1)
+    append('|')
+    state.notices.forEachIndexed { index, notice ->
+        if (index > 0) append(';')
+        append(notice.reminder.at)
+        append(':')
+        append(notice.reminder.kind.code)
+        append(':')
+        append(notice.planTimestamp)
+        append(':')
+        append(notice.postedAt)
+    }
+    append('|')
+    state.pending.forEachIndexed { index, record ->
+        if (index > 0) append(';')
+        append(record.reminder.at)
+        append(':')
+        append(record.reminder.kind.code)
+        append(':')
+        append(record.planTimestamp)
+        append(':')
+        append(record.dueAt)
+    }
+}
+
+internal fun decodeWearSnoozeState(raw: String?): WearSnoozeState {
+    if (raw.isNullOrEmpty()) return WearSnoozeState.EMPTY
+    val parts = raw.split('|')
+    if (parts.size != 3 || parts[0] != "1") return WearSnoozeState.EMPTY
+    val noticeEntries = parseSnoozeEntries(parts[1]) ?: return WearSnoozeState.EMPTY
+    val pendingEntries = parseSnoozeEntries(parts[2]) ?: return WearSnoozeState.EMPTY
+    if (noticeEntries.size > WEAR_SNOOZE_LIMIT || pendingEntries.size > WEAR_SNOOZE_LIMIT) {
+        return WearSnoozeState.EMPTY
+    }
+    val notices = ArrayList<WearSnoozeNotice>(noticeEntries.size)
+    for ((at, kind, planTimestamp, fourth) in noticeEntries) {
+        if (planTimestamp <= 0L) return WearSnoozeState.EMPTY
+        notices += WearSnoozeNotice(WearReminder(at, kind), planTimestamp, fourth)
+    }
+    if (
+        notices.any { !WearSnoozePolicy.isTimely(it.reminder, it.postedAt) } ||
+            notices.map { it.reminder to it.planTimestamp }.toSet().size != notices.size
+    ) {
+        return WearSnoozeState.EMPTY
+    }
+    val pending = ArrayList<WearSnoozeRecord>(pendingEntries.size)
+    for ((at, kind, planTimestamp, fourth) in pendingEntries) {
+        if (planTimestamp <= 0L || fourth <= 0L) return WearSnoozeState.EMPTY
+        pending += WearSnoozeRecord(WearReminder(at, kind), planTimestamp, fourth)
+    }
+    if (
+        pending.map { Triple(it.reminder, it.planTimestamp, it.dueAt) }.toSet().size != pending.size
+    ) {
+        return WearSnoozeState.EMPTY
+    }
+    return WearSnoozeState(notices, pending)
+}
+
+private data class ParsedSnoozeEntry(
+    val at: Long,
+    val kind: WearReminderKind,
+    val planTimestamp: Long,
+    val fourth: Long,
+)
+
+private fun parseSnoozeEntries(raw: String): List<ParsedSnoozeEntry>? {
+    if (raw.isEmpty()) return emptyList()
+    val entries = raw.split(';')
+    if (entries.size > WEAR_SNOOZE_LIMIT) return null
+    val parsed = ArrayList<ParsedSnoozeEntry>(entries.size)
+    for (entry in entries) {
+        val fields = entry.split(':')
+        if (fields.size != 4) return null
+        val at = fields[0].toLongOrNull() ?: return null
+        if (at <= 0L) return null
+        val kind = fields[1].toIntOrNull()?.let { WearReminderKind.fromCode(it) } ?: return null
+        val planTimestamp = fields[2].toLongOrNull() ?: return null
+        val fourth = fields[3].toLongOrNull() ?: return null
+        if (fourth <= 0L) return null
+        parsed += ParsedSnoozeEntry(at, kind, planTimestamp, fourth)
+    }
+    return parsed
+}
+
 internal object WearReminderText {
-    fun title(language: WearLanguage, kind: WearReminderKind, sample: Boolean): String {
+    fun snoozeAction(language: WearLanguage): String =
+        when (language) {
+            WearLanguage.FA -> "۵ دقیقه تعویق"
+            WearLanguage.EN -> "Snooze 5 min"
+            WearLanguage.TR -> "5 dk ertele"
+        }
+
+    fun snoozedLabel(language: WearLanguage): String =
+        when (language) {
+            WearLanguage.FA -> "تعویق‌شده"
+            WearLanguage.EN -> "Snoozed"
+            WearLanguage.TR -> "Ertelendi"
+        }
+
+    fun title(
+        language: WearLanguage,
+        kind: WearReminderKind,
+        sample: Boolean,
+        snoozed: Boolean = false,
+    ): String {
         val base =
             when (language) {
                 WearLanguage.FA ->
@@ -394,38 +718,47 @@ internal object WearReminderText {
                         WearReminderKind.BRIEFING -> "Yarının planlı kesintileri"
                     }
             }
-        if (!sample) return base
+        val marked = if (snoozed) "${snoozedLabel(language)} · $base" else base
+        if (!sample) return marked
         val prefix =
             when (language) {
                 WearLanguage.FA -> "دادهٔ نمونه"
                 WearLanguage.EN -> "Sample data"
                 WearLanguage.TR -> "Örnek veri"
             }
-        return "$prefix · $base"
+        return "$prefix · $marked"
     }
 
-    fun body(language: WearLanguage, kind: WearReminderKind): String =
-        when (language) {
-            WearLanguage.FA ->
-                when (kind) {
-                    WearReminderKind.SOON -> "پنجرهٔ خاموشی برنامه‌ریزی‌شده نزدیک است."
-                    WearReminderKind.START -> "پنجرهٔ خاموشی برنامه‌ریزی‌شده اکنون آغاز می‌شود."
-                    WearReminderKind.END -> "نشانهٔ بازگشت واقعی برق نیست."
-                    WearReminderKind.BRIEFING -> "برای جزئیات، آذرخش را در گوشی باز کنید."
-                }
-            WearLanguage.EN ->
-                when (kind) {
-                    WearReminderKind.SOON -> "A planned outage window is coming up."
-                    WearReminderKind.START -> "A planned outage window is starting now."
-                    WearReminderKind.END -> "Not proof power is restored."
-                    WearReminderKind.BRIEFING -> "Open Azarakhsh on your phone for details."
-                }
-            WearLanguage.TR ->
-                when (kind) {
-                    WearReminderKind.SOON -> "Planlı kesinti aralığı yaklaşıyor."
-                    WearReminderKind.START -> "Planlı kesinti aralığı şimdi başlıyor."
-                    WearReminderKind.END -> "Elektriğin geldiğinin kanıtı değil."
-                    WearReminderKind.BRIEFING -> "Ayrıntılar için telefonunuzda Azarakhsh'ı açın."
-                }
-        }
+    fun body(
+        language: WearLanguage,
+        kind: WearReminderKind,
+        snoozed: Boolean = false,
+    ): String {
+        val base =
+            when (language) {
+                WearLanguage.FA ->
+                    when (kind) {
+                        WearReminderKind.SOON -> "پنجرهٔ خاموشی برنامه‌ریزی‌شده نزدیک است."
+                        WearReminderKind.START -> "پنجرهٔ خاموشی برنامه‌ریزی‌شده اکنون آغاز می‌شود."
+                        WearReminderKind.END -> "نشانهٔ بازگشت واقعی برق نیست."
+                        WearReminderKind.BRIEFING -> "برای جزئیات، آذرخش را در گوشی باز کنید."
+                    }
+                WearLanguage.EN ->
+                    when (kind) {
+                        WearReminderKind.SOON -> "A planned outage window is coming up."
+                        WearReminderKind.START -> "A planned outage window is starting now."
+                        WearReminderKind.END -> "Not proof power is restored."
+                        WearReminderKind.BRIEFING -> "Open Azarakhsh on your phone for details."
+                    }
+                WearLanguage.TR ->
+                    when (kind) {
+                        WearReminderKind.SOON -> "Planlı kesinti aralığı yaklaşıyor."
+                        WearReminderKind.START -> "Planlı kesinti aralığı şimdi başlıyor."
+                        WearReminderKind.END -> "Elektriğin geldiğinin kanıtı değil."
+                        WearReminderKind.BRIEFING ->
+                            "Ayrıntılar için telefonunuzda Azarakhsh'ı açın."
+                    }
+            }
+        return if (snoozed) "${snoozedLabel(language)} · $base" else base
+    }
 }

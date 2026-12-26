@@ -11,9 +11,9 @@
     <string name="wear_updated_hours">%1$d sa önce güncellendi</string>
     <string name="wear_updated_days">%1$d gün önce güncellendi</string>
     <string name="wear_channel_name">Saat hatırlatıcıları</string>
-    <string name="wear_channel_description">Telefonun son programından yerel kesinti hatırlatıcıları; bağımsız uyarılar telefon bildirimleriyle yinelenebilir</string>
+    <string name="wear_channel_description">Telefonun son programından bir kerelik 5 dakikalık ertelemeli yerel kesinti hatırlatıcıları; bağımsız uyarılar telefon bildirimleriyle yinelenebilir</string>
     <string name="wear_reminders_title">Saat hatırlatıcıları</string>
-    <string name="wear_reminders_note">Uyarılar telefondan gelen son planı kullanır ve çevrimdışıyken de çalışır. Saat telefondan ayrıldığında güncellenemez. Bağımsız uyarılar, telefon bildirimleri de saate yansıtılıyorsa iki kez görünebilir.</string>
+    <string name="wear_reminders_note">Uyarılar telefondan gelen son planı kullanır ve çevrimdışıyken de çalışır. Saat telefondan ayrıldığında güncellenemez. Her uyarı bir kez 5 dakikalık erteleme sunar; ertelenen uyarı yeniden ertelenemez. Yinelenen aynalı telefon uyarılarını durdurmak için telefonda ayna gizlemeyi açın.</string>
     <string name="wear_reminders_permission">Hatırlatıcı almak için bu saatte bildirimlere izin verin.</string>
     <string name="wear_reminders_waiting">Telefonu bağlayın ve orada saat hatırlatıcılarını açın.</string>
     <string name="wear_reminders_phone_off">Saat hatırlatıcıları telefonunuzda kapalı.</string>

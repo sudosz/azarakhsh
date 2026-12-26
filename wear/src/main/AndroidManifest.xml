@@ -54,6 +54,10 @@
             android:exported="false" />
 
         <receiver
+            android:name="io.github.sudosz.azarakhsh.wear.WearSnoozeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="io.github.sudosz.azarakhsh.wear.WearBootReceiver"
             android:enabled="true"
             android:exported="true">

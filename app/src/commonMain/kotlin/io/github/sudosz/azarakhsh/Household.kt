@@ -156,6 +156,7 @@ internal data class Household(
     val offline: Boolean = false,
     val notify: Boolean = false,
     val watchReminders: Boolean = false,
+    val suppressWatchMirroring: Boolean = false,
     val testAt: Long? = null,
     val theme: ThemeMode = if (light) ThemeMode.LIGHT else ThemeMode.DARK,
 ) {

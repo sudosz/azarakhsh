@@ -11,9 +11,9 @@
     <string name="wear_updated_hours">Updated %1$d h ago</string>
     <string name="wear_updated_days">Updated %1$d d ago</string>
     <string name="wear_channel_name">Watch reminders</string>
-    <string name="wear_channel_description">Local outage reminders from your phone’s last plan; independent alerts may duplicate mirrored phone notifications</string>
+    <string name="wear_channel_description">Local outage reminders from your phone’s last plan with a one-time 5-minute snooze; independent alerts may duplicate mirrored phone notifications</string>
     <string name="wear_reminders_title">Watch reminders</string>
-    <string name="wear_reminders_note">Alerts use the last plan from your phone and still fire offline. They can’t update while disconnected. Independent alerts can appear twice if phone notifications are also mirrored to the watch.</string>
+    <string name="wear_reminders_note">Alerts use the last plan from your phone and still fire offline. They can’t update while disconnected. Each alert offers one 5-minute snooze; snoozed alerts can’t be snoozed again. To stop duplicate mirrored phone alerts, turn on mirror suppression on your phone.</string>
     <string name="wear_reminders_permission">Allow notifications on this watch to get reminders.</string>
     <string name="wear_reminders_waiting">Connect your phone and turn on watch reminders there.</string>
     <string name="wear_reminders_phone_off">Watch reminders are off on your phone.</string>

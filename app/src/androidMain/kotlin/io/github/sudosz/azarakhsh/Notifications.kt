@@ -71,6 +71,17 @@ internal object Notifications {
         val selectedChannel = escalation?.channel ?: channel
         val hint = runCatching { batteryHint?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() }
         val body = listOfNotNull(alert.body.takeIf { it.isNotBlank() }, hint).joinToString("\n")
+        val localOnly =
+            source == TaskerPostSource.SCHEDULED_REMINDER &&
+                runCatching {
+                        val state = load(AndroidPlatform(context))
+                        state.suppressWatchMirror(
+                            alert,
+                            source,
+                            WatchMirrorPlanStore.load(context),
+                        )
+                    }
+                    .getOrDefault(false)
         val notification =
             build(
                 context = context,
@@ -84,6 +95,7 @@ internal object Notifications {
                 countdownTarget = countdownTarget,
                 now = now,
                 snoozeLabel = snoozeLabel,
+                localOnly = localOnly,
             )
         val posted = runCatching {
             NotificationManagerCompat.from(context)
@@ -351,6 +363,7 @@ internal object Notifications {
         countdownTarget: Long? = null,
         now: Long = whenMillis,
         snoozeLabel: String? = null,
+        localOnly: Boolean = false,
     ): Notification {
         val timer =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && alert != null) {
@@ -426,6 +439,9 @@ internal object Notifications {
                 builder.addAction(R.drawable.ic_notification, snoozeLabel, snooze)
             }
         }
+        // Mirrors are hidden only for eligible matching native watch reminders; the phone
+        // notification itself, tests, snooze follow-ups and unrelated alerts remain unchanged.
+        if (localOnly) builder.setLocalOnly(true)
         return builder.build()
     }
 

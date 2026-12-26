@@ -13,6 +13,7 @@ internal object AndroidPrefs {
     const val KEY_CALENDAR_SYNC = "calendar_sync_sealed"
     const val KEY_NOTIFICATION_ASKED = "notification_asked"
     const val KEY_WORK_ARMED = "refresh_armed"
+    const val KEY_WATCH_PLAN = "watch_published_plan"
 
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)

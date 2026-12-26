@@ -14,6 +14,6 @@ class WearReminderReceiver : BroadcastReceiver() {
         val now = System.currentTimeMillis()
         val due =
             runCatching { WearReminderStore.due(appContext, at, kind, now) }.getOrNull() ?: return
-        WearReminderStore.post(appContext, due)
+        WearReminderStore.post(appContext, due, now)
     }
 }

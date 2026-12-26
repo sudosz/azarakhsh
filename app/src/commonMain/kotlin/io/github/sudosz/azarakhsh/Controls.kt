@@ -226,7 +226,18 @@ internal fun Reminders(
     if (platform.watchRemindersSupported) {
         Panel {
             Toggle(w.watchRemindersTitle, state.watchReminders, w.watchRemindersNote) { on ->
-                update(state.copy(watchReminders = on))
+                update(state.withWatchReminders(on))
+            }
+        }
+        if (state.watchReminders) {
+            Panel {
+                Toggle(
+                    w.watchMirrorSuppressionTitle,
+                    state.suppressWatchMirroring,
+                    w.watchMirrorSuppressionNote,
+                ) { on ->
+                    update(state.copy(suppressWatchMirroring = on))
+                }
             }
         }
     }

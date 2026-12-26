@@ -30,6 +30,7 @@ internal object WearReminderStore {
     private const val PREFS = "wear_reminders"
     private const val KEY_TIMESTAMP = "timestamp"
     private const val KEY_PLAN = "plan"
+    private const val KEY_SNOOZE = "snooze"
     private const val KEY_CONSENT = "consent"
     private const val LEGACY_KEY_SUMMARY = "summary"
     private const val ACTION_REMINDER = "io.github.sudosz.azarakhsh.wear.action.REMINDER"
@@ -44,6 +45,22 @@ internal object WearReminderStore {
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun readSnooze(context: Context): WearSnoozeState =
+        decodeWearSnoozeState(prefs(context).getString(KEY_SNOOZE, null))
+
+    private fun writeSnooze(context: Context, state: WearSnoozeState) {
+        val prefs = prefs(context)
+        if (state.notices.isEmpty() && state.pending.isEmpty()) {
+            if (prefs.contains(KEY_SNOOZE)) {
+                prefs.edit(commit = true) { remove(KEY_SNOOZE) }
+            }
+            return
+        }
+        prefs.edit(commit = true) {
+            putString(KEY_SNOOZE, encodeWearSnoozeState(state))
+        }
+    }
 
     private fun cleanupLegacy(prefs: SharedPreferences, consent: Boolean) {
         val removeOldSummary = prefs.contains(LEGACY_KEY_SUMMARY)
@@ -128,12 +145,14 @@ internal object WearReminderStore {
                 // Never retain a payload received while opt-in was off; reload latest instead.
                 if (!hadConsent) remove(KEY_PLAN)
             }
+            if (!hadConsent) clearSnoozes(context, readSnooze(context))
             reconcileScheduling(context, System.currentTimeMillis())
             return
         }
         val current = readRawPersisted(context)
         prefs(context).edit(commit = true) { putBoolean(KEY_CONSENT, false) }
         cancelAlarms(context, current.plan)
+        clearSnoozes(context, readSnooze(context))
         writePersisted(context, WearPersistencePolicy.revocation(current), consent = false)
         cancelActiveNotifications(context)
     }
@@ -160,6 +179,8 @@ internal object WearReminderStore {
         val nextPersisted =
             if (updated != null) {
                 cancelAlarms(context, persisted.plan)
+                // A newer plan is a replan: cancel every pending snooze and one-time action.
+                clearSnoozes(context, readSnooze(context))
                 writePersisted(context, updated, consent = true)
                 if (!updated.plan.enabled) cancelActiveNotifications(context)
                 changed = true
@@ -202,6 +223,14 @@ internal object WearReminderStore {
         val nextPersisted =
             if (restored != null) {
                 cancelAlarms(context, persisted.plan)
+                if (
+                    !consent ||
+                        !restored.plan.enabled ||
+                        restored.timestamp != persisted.timestamp ||
+                        restored.plan != persisted.plan
+                ) {
+                    clearSnoozes(context, readSnooze(context))
+                }
                 writePersisted(context, restored, consent = true)
                 if (!restored.plan.enabled) cancelActiveNotifications(context)
                 changed = true
@@ -220,6 +249,7 @@ internal object WearReminderStore {
                 WearWatchStoreState(nextPersisted.timestamp, memorySummary, nextPersisted.plan),
                 now,
             )
+            reconcileSnoozes(context, nextPersisted, now)
         }
         return changed
     }
@@ -229,6 +259,7 @@ internal object WearReminderStore {
         val consent = consent(context)
         val persisted = readPersisted(context, consent)
         cancelAlarms(context, persisted.plan)
+        clearSnoozes(context, readSnooze(context))
         if (consent) {
             writePersisted(context, WearPersistencePolicy.cleared(persisted), consent = true)
         }
@@ -244,15 +275,26 @@ internal object WearReminderStore {
     fun reconcileScheduling(context: Context, now: Long) {
         val consent = consent(context)
         val persisted = readPersisted(context, consent)
-        if (!consent) return
+        if (!consent) {
+            val snoozes = readSnooze(context)
+            if (snoozes != WearSnoozeState.EMPTY) clearSnoozes(context, snoozes)
+            return
+        }
         val current = WearWatchStoreState(persisted.timestamp, memorySummary, persisted.plan)
         val pruned = current.prune(now)
+        val effectivePersisted =
+            if (pruned.plan != persisted.plan) {
+                persisted.copy(plan = pruned.plan)
+            } else {
+                persisted
+            }
         cancelAlarms(context, persisted.plan)
         if (pruned.plan != persisted.plan) {
-            writePersisted(context, persisted.copy(plan = pruned.plan), consent = true)
+            writePersisted(context, effectivePersisted, consent = true)
         }
         if (persisted.plan.enabled && !pruned.plan.enabled) cancelActiveNotifications(context)
         scheduleAlarms(context, pruned, now)
+        reconcileSnoozes(context, effectivePersisted, now)
     }
 
     /**
@@ -273,8 +315,15 @@ internal object WearReminderStore {
             )
         ) {
             scheduleAlarms(context, current, now)
+            reconcileSnoozes(context, persisted, now)
         } else {
             cancelAlarms(context, persisted.plan)
+            val snoozes = readSnooze(context)
+            if (!consent || !persisted.plan.enabled) {
+                clearSnoozes(context, snoozes)
+            } else {
+                cancelSnoozeDeliveryAlarms(context, snoozes)
+            }
         }
     }
 
@@ -303,6 +352,99 @@ internal object WearReminderStore {
                     consent = true,
                 )
                 decision.due
+            }
+        }
+    }
+
+    /**
+     * Handles the notification's one-time snooze action. A replay, stale plan generation, revoked
+     * consent, disabled notifications or missing notice is ignored; a successful action consumes
+     * the notice, persists the five-minute follow-up and cancels the original alert.
+     */
+    @Synchronized
+    fun snooze(
+        context: Context,
+        reminder: WearReminder,
+        actionPlanTimestamp: Long,
+        now: Long,
+    ) {
+        val consent = consent(context)
+        if (!consent) return
+        val persisted = readPersisted(context, true)
+        val decision =
+            WearSnoozePolicy.schedule(
+                state = readSnooze(context),
+                planEnabled = persisted.plan.enabled,
+                planTimestamp = persisted.timestamp,
+                consent = consent,
+                notificationsEnabled = notificationsEnabled(context),
+                reminder = reminder,
+                actionPlanTimestamp = actionPlanTimestamp,
+                now = now,
+            )
+        if (decision !is WearSnoozeDecision.Scheduled) return
+        writeSnooze(context, decision.nextState)
+        scheduleSnoozeAlarm(context, decision.record)
+        WearSnoozeIntents.actionPendingIntent(
+                context,
+                reminder,
+                actionPlanTimestamp,
+                PendingIntent.FLAG_NO_CREATE,
+            )
+            ?.cancel()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .cancel(NOTIFICATION_TAG, notificationId(reminder))
+        }
+    }
+
+    /**
+     * Handles the five-minute snooze alarm. Delivery is never early and is written as consumed
+     * before posting, so duplicate broadcasts cannot post twice; the follow-up has no snooze
+     * action, preventing re-snoozing. Too-late or invalidated records are dropped silently.
+     */
+    @Synchronized
+    fun deliverSnooze(
+        context: Context,
+        reminder: WearReminder,
+        actionPlanTimestamp: Long,
+        actionDueAt: Long,
+        now: Long,
+    ) {
+        val consent = consent(context)
+        if (!consent) return
+        val persisted = readPersisted(context, true)
+        val notifications = notificationsEnabled(context)
+        when (
+            val decision =
+                WearSnoozePolicy.deliver(
+                    state = readSnooze(context),
+                    planEnabled = persisted.plan.enabled,
+                    planTimestamp = persisted.timestamp,
+                    consent = consent,
+                    notificationsEnabled = notifications,
+                    reminder = reminder,
+                    actionPlanTimestamp = actionPlanTimestamp,
+                    actionDueAt = actionDueAt,
+                    now = now,
+                )
+        ) {
+            WearSnoozeDeliveryDecision.Ignored,
+            WearSnoozeDeliveryDecision.Early -> Unit
+
+            is WearSnoozeDeliveryDecision.LateDropped -> {
+                writeSnooze(context, decision.nextState)
+            }
+
+            is WearSnoozeDeliveryDecision.Deliver -> {
+                writeSnooze(context, decision.due.nextState)
+                postSnoozed(
+                    context,
+                    persisted.plan.language,
+                    persisted.plan.sample,
+                    reminder,
+                    decision.due.dueAt,
+                )
             }
         }
     }
@@ -346,6 +488,83 @@ internal object WearReminderStore {
         }
     }
 
+    private fun scheduleSnoozeAlarm(context: Context, record: WearSnoozeRecord) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending =
+            WearSnoozeIntents.deliveryPendingIntent(
+                context,
+                record.reminder,
+                record.planTimestamp,
+                record.dueAt,
+                PendingIntent.FLAG_UPDATE_CURRENT,
+            ) ?: return
+        runCatching {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, record.dueAt, pending)
+        }
+    }
+
+    private fun cancelSnoozeDeliveryAlarms(context: Context, state: WearSnoozeState) {
+        if (state.pending.isEmpty()) return
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (record in state.pending) {
+            val pending =
+                WearSnoozeIntents.deliveryPendingIntent(
+                    context,
+                    record.reminder,
+                    record.planTimestamp,
+                    record.dueAt,
+                    PendingIntent.FLAG_NO_CREATE,
+                ) ?: continue
+            runCatching { manager.cancel(pending) }
+            pending.cancel()
+        }
+    }
+
+    private fun cancelSnoozeActions(context: Context, notices: List<WearSnoozeNotice>) {
+        for (notice in notices) {
+            WearSnoozeIntents.actionPendingIntent(
+                    context,
+                    notice.reminder,
+                    notice.planTimestamp,
+                    PendingIntent.FLAG_NO_CREATE,
+                )
+                ?.cancel()
+        }
+    }
+
+    private fun clearSnoozes(context: Context, state: WearSnoozeState) {
+        cancelSnoozeDeliveryAlarms(context, state)
+        cancelSnoozeActions(context, state.notices)
+        writeSnooze(context, WearSnoozeState.EMPTY)
+    }
+
+    private fun reconcileSnoozes(context: Context, persisted: WearPersistedState, now: Long) {
+        val before = readSnooze(context)
+        val after =
+            WearSnoozePolicy.reconcile(
+                state = before,
+                planEnabled = persisted.plan.enabled,
+                planTimestamp = persisted.timestamp,
+                consent = true,
+                now = now,
+            )
+        cancelSnoozeDeliveryAlarms(context, before)
+        if (after != before) {
+            val removedNotices = before.notices.filterNot { it in after.notices }
+            cancelSnoozeActions(context, removedNotices)
+            writeSnooze(context, after)
+        }
+        if (
+            WearReminderPolicy.shouldSchedule(
+                watchConsent = true,
+                notificationsEnabled = notificationsEnabled(context),
+                planEnabled = persisted.plan.enabled,
+            )
+        ) {
+            after.pending.forEach { scheduleSnoozeAlarm(context, it) }
+        }
+    }
+
     private fun reminderPendingIntent(
         context: Context,
         reminder: WearReminder,
@@ -368,21 +587,27 @@ internal object WearReminderStore {
     }
 
     @SuppressLint("MissingPermission")
-    internal fun post(context: Context, due: WearDueReminder) {
-        if (!notificationsEnabled(context)) return
+    @Synchronized
+    internal fun post(
+        context: Context,
+        due: WearDueReminder,
+        postedAt: Long = System.currentTimeMillis(),
+    ) {
+        if (!notificationsEnabled(context) || !consent(context)) return
+        val persisted = readPersisted(context, true)
+        if (persisted.timestamp != due.nextState.timestamp || !persisted.plan.enabled) return
+        val snoozeState =
+            WearSnoozePolicy.rememberNotice(
+                state = readSnooze(context),
+                planEnabled = persisted.plan.enabled,
+                planTimestamp = persisted.timestamp,
+                reminder = due.reminder,
+                postedAt = postedAt,
+            )
         ensureChannel(context)
         val title = WearReminderText.title(due.language, due.reminder.kind, due.sample)
         val body = WearReminderText.body(due.language, due.reminder.kind)
-        val openApp =
-            PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        val notification =
+        val builder =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher)
                 .setContentTitle(title)
@@ -394,13 +619,79 @@ internal object WearReminderStore {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setWhen(due.reminder.at)
                 .setShowWhen(true)
-                .setContentIntent(openApp)
+                .setContentIntent(openAppIntent(context))
+        if (snoozeState != null) {
+            val action =
+                WearSnoozeIntents.actionPendingIntent(
+                    context,
+                    due.reminder,
+                    due.nextState.timestamp,
+                    PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            if (action != null) {
+                builder.addAction(
+                    R.drawable.ic_launcher,
+                    WearReminderText.snoozeAction(due.language),
+                    action,
+                )
+            }
+        }
+        val posted = runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(
+                    NOTIFICATION_TAG,
+                    notificationId(due.reminder),
+                    builder.build(),
+                )
+        }
+            .isSuccess
+        if (posted && snoozeState != null) {
+            writeSnooze(context, snoozeState)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    @Synchronized
+    private fun postSnoozed(
+        context: Context,
+        language: WearLanguage,
+        sample: Boolean,
+        reminder: WearReminder,
+        dueAt: Long,
+    ) {
+        if (!notificationsEnabled(context)) return
+        ensureChannel(context)
+        val title = WearReminderText.title(language, reminder.kind, sample, snoozed = true)
+        val body = WearReminderText.body(language, reminder.kind, snoozed = true)
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setWhen(dueAt)
+                .setShowWhen(true)
+                .setContentIntent(openAppIntent(context))
                 .build()
         runCatching {
             NotificationManagerCompat.from(context)
-                .notify(NOTIFICATION_TAG, notificationId(due.reminder), notification)
+                .notify(NOTIFICATION_TAG, notificationId(reminder), notification)
         }
     }
+
+    private fun openAppIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)

@@ -380,8 +380,24 @@ internal class Words(val language: Language) {
     val watchRemindersNote
         get() =
             choose(
-                "خلاصهٔ محلی برنامه را با شمارهٔ عمومی خانه‌ها و زمان‌های یادآوری آینده به ساعت Wear OS جفت‌شده می‌فرستد تا ساعت بدون گوشی و بدون نام یا شناسه، یادآوری محلی نشان دهد. یادآوری‌های گوشی باید روشن بمانند و ساعت باید اجازهٔ اعلان بدهد. در حالت مستقل، اگر اعلان‌های گوشی هم به ساعت برسند، ممکن است هر یادآوری دو بار دیده شود.",
-                "Shares a localized schedule summary with generic home numbers and future reminder times to your paired Wear OS watch so it can alert locally offline, without names or IDs. Keep phone reminders on and allow notifications on the watch. Independent alerts can appear twice if phone notifications are also mirrored to the watch.",
-                "Yerelleştirilmiş program özetini (genel numaralı evler) ve gelecekteki hatırlatma zamanlarını eşleştirilmiş Wear OS saatinize gönderir; saat ad veya kimlik olmadan çevrimdışı yerel uyarı verebilir. Telefon hatırlatıcıları açık kalmalı ve saatte bildirimlere izin verilmelidir. Telefon bildirimleri de saate yansıtılıyorsa bağımsız uyarılar iki kez görünebilir.",
+                "خلاصهٔ محلی برنامه را با شمارهٔ عمومی خانه‌ها و زمان‌های یادآوری آینده به ساعت Wear OS جفت‌شده می‌فرستد تا ساعت بدون گوشی و بدون نام یا شناسه، یادآوری محلی نشان دهد. یادآوری‌های گوشی باید روشن بمانند و ساعت باید اجازهٔ اعلان بدهد. در حالت مستقل، اگر اعلان‌های گوشی هم به ساعت برسند، ممکن است هر یادآوری دو بار دیده شود؛ می‌توانید پنهان‌کردن نسخهٔ آینه‌ای را جداگانه روشن کنید.",
+                "Shares a localized schedule summary with generic home numbers and future reminder times to your paired Wear OS watch so it can alert locally offline, without names or IDs. Keep phone reminders on and allow notifications on the watch. Independent alerts can appear twice if phone notifications are also mirrored to the watch; you can separately hide matching mirrored copies below.",
+                "Yerelleştirilmiş program özetini (genel numaralı evler) ve gelecekteki hatırlatma zamanlarını eşleştirilmiş Wear OS saatinize gönderir; saat ad veya kimlik olmadan çevrimdışı yerel uyarı verebilir. Telefon hatırlatıcıları açık kalmalı ve saatte bildirimlere izin verilmelidir. Telefon bildirimleri de saate yansıtılıyorsa bağımsız uyarılar iki kez görünebilir; eşleşen aynalı kopyaları aşağıdan ayrıca gizleyebilirsiniz.",
+            )
+
+    val watchMirrorSuppressionTitle
+        get() =
+            choose(
+                "پنهان‌کردن اعلان‌های آینه‌ای گوشی در ساعت",
+                "Hide mirrored phone alerts on watch",
+                "Telefon aynalı uyarılarını saatte gizle",
+            )
+
+    val watchMirrorSuppressionNote
+        get() =
+            choose(
+                "فقط نسخهٔ آینه‌ای یادآوری‌های زمان‌بندی‌شدهٔ منطبق با برنامهٔ ساعت پنهان می‌شود؛ اعلان گوشی و سایر اعلان‌ها خاموش نمی‌شوند. اگر ساعت جدا یا آفلاین باشد، جایگزین آینه‌ای نمی‌رسد و ساعت فقط از آخرین برنامهٔ همگام‌شده استفاده می‌کند.",
+                "Hides only mirrored copies of matching scheduled phone reminders on the watch; phone alerts and unrelated notifications stay on. If the watch is disconnected or offline, no mirrored fallback arrives — the watch only uses its last synced plan.",
+                "Yalnızca saat planıyla eşleşen planlı telefon hatırlatıcılarının aynalı kopyalarını saatte gizler; telefon uyarıları ve ilgisiz bildirimler açık kalır. Saat bağlı değilse veya çevrimdışıysa aynalı yedek gelmez; saat yalnızca son eşitlenen planı kullanır.",
             )
 }
