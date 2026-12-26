@@ -3,4 +3,8 @@
     <string name="app_name">آذرخش</string>
     <string name="notification_channel_reminders">یادآوری‌های خاموشی</string>
     <string name="notification_channel_reminders_description">هشدار پیش از خاموشی برنامه‌ریزی‌شده</string>
+    <string name="notification_channel_reminders_silent">یادآوری‌های بی‌صدا</string>
+    <string name="notification_channel_reminders_silent_description">هشدار خاموشی بدون صدا و لرزش</string>
+    <string name="notification_channel_reminders_vibrate">یادآوری‌های لرزشی</string>
+    <string name="notification_channel_reminders_vibrate_description">هشدار خاموشی با لرزش و بدون صدا</string>
 </resources>

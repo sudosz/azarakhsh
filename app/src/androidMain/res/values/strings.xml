@@ -3,4 +3,8 @@
     <string name="app_name">Azarakhsh</string>
     <string name="notification_channel_reminders">Outage reminders</string>
     <string name="notification_channel_reminders_description">Warnings before a planned power outage</string>
+    <string name="notification_channel_reminders_silent">Silent outage reminders</string>
+    <string name="notification_channel_reminders_silent_description">Outage warnings without sound or vibration</string>
+    <string name="notification_channel_reminders_vibrate">Vibrating outage reminders</string>
+    <string name="notification_channel_reminders_vibrate_description">Outage warnings that vibrate without sound</string>
 </resources>

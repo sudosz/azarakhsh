@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 
+internal data class DeliveredReminder(val alert: Alert, val style: ReminderStyle)
+
 internal object AlarmScheduler {
     const val EXTRA_ID = "io.github.sudosz.azarakhsh.extra.ALERT_ID"
     const val EXTRA_AT = "io.github.sudosz.azarakhsh.extra.ALERT_AT"
@@ -21,10 +23,9 @@ internal object AlarmScheduler {
         val now = System.currentTimeMillis()
         val upcoming = alerts.filter { it.at >= now }.distinctBy { it.id }
         if (previous.isEmpty() && upcoming.isEmpty()) return
-        val due =
-            if (previous.any { it.at < now })
-                load(AndroidPlatform(appContext)).dueAlerts(previous, now)
-            else emptyList()
+        val recovered =
+            if (previous.any { it.at < now }) load(AndroidPlatform(appContext)) else null
+        val due = recovered?.dueAlerts(previous, now).orEmpty()
 
         previous.forEach { cancelAlarm(appContext, alarmManager, it) }
         upcoming.forEach { alert ->
@@ -39,18 +40,30 @@ internal object AlarmScheduler {
         }
         AlarmStore.save(appContext, upcoming)
         // Consume under the same lock as deliver() so a queued broadcast cannot post twice.
-        due.forEach { Notifications.postReminder(appContext, it) }
+        due.forEach { alert ->
+            Notifications.postReminder(
+                appContext,
+                alert,
+                recovered?.reminderStyleForAlert(alert.id) ?: ReminderStyle.NORMAL,
+            )
+        }
     }
 
     @Synchronized
-    fun deliver(context: Context, id: String, at: Long): Alert? {
+    fun deliver(context: Context, id: String, at: Long): DeliveredReminder? {
         val appContext = context.applicationContext
         val alerts = AlarmStore.load(appContext)
         if (alerts.none { it.id == id && it.at == at }) return null
         AlarmStore.save(appContext, alerts.filterNot { it.id == id })
-        // A cancellation or disconnect may have raced a queued broadcast.
+        // A cancellation, disconnect or style change may have raced a queued broadcast.
         return runCatching {
-            pending(AndroidPlatform(appContext), at).firstOrNull { it.id == id && it.at == at }
+            val state = load(AndroidPlatform(appContext))
+            state
+                .alerts(at)
+                .firstOrNull { it.id == id && it.at == at }
+                ?.let { alert ->
+                    DeliveredReminder(alert, state.reminderStyleForAlert(alert.id))
+                }
         }
             .getOrNull()
     }

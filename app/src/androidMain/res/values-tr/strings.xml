@@ -3,4 +3,8 @@
     <string name="app_name">Azarakhsh</string>
     <string name="notification_channel_reminders">Kesinti hatırlatıcıları</string>
     <string name="notification_channel_reminders_description">Planlı elektrik kesintisinden önce uyarılar</string>
+    <string name="notification_channel_reminders_silent">Sessiz hatırlatıcılar</string>
+    <string name="notification_channel_reminders_silent_description">Ses ve titreşim olmadan kesinti uyarıları</string>
+    <string name="notification_channel_reminders_vibrate">Titreşimli hatırlatıcılar</string>
+    <string name="notification_channel_reminders_vibrate_description">Ses olmadan titreşen kesinti uyarıları</string>
 </resources>

@@ -9,7 +9,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         val id = intent.getStringExtra(AlarmScheduler.EXTRA_ID) ?: return
         val at = intent.getLongExtra(AlarmScheduler.EXTRA_AT, Long.MIN_VALUE)
-        val alert = AlarmScheduler.deliver(appContext, id, at) ?: return
-        Notifications.postReminder(appContext, alert)
+        val delivered = AlarmScheduler.deliver(appContext, id, at) ?: return
+        Notifications.postReminder(appContext, delivered.alert, delivered.style)
     }
 }

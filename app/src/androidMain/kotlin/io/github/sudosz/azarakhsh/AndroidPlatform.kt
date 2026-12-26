@@ -23,6 +23,8 @@ class AndroidPlatform(
     override val canConnect: Boolean
         get() = BuildConfig.BUILD_TYPE != "preview"
 
+    override val reminderStylesSupported: Boolean = true
+
     override val approximate: Boolean
         get() =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
