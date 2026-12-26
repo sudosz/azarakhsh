@@ -1,5 +1,12 @@
 package io.github.sudosz.azarakhsh
 
+internal const val SETTINGS_CREDIT_PREFIX = "Made with ❤️ by "
+internal const val SETTINGS_AUTHOR = "sudosz"
+internal const val SETTINGS_AUTHOR_URL = "https://github.com/sudosz"
+internal const val SETTINGS_CREDIT = "Made with ❤️ by sudosz"
+internal const val SETTINGS_CODE_LICENSE = "GPL-3.0-only"
+internal const val SETTINGS_FONT_LICENSE = "Vazirmatn · SIL OFL 1.1"
+
 internal enum class Language(val label: String) {
     FA("فارسی"),
     EN("English"),
@@ -100,13 +107,13 @@ internal class Words(val language: Language) {
         get() = choose("حالت روشن", "Light mode", "Açık tema")
 
     val offline
-        get() = choose("شبیه‌سازی قطع اینترنت", "Simulate offline mode", "Çevrimdışı modu dene")
+        get() = choose("شبیه‌سازی آفلاین", "Simulate offline mode", "Çevrimdışı modu dene")
 
     val credit
-        get() = choose("ساختهٔ {0}", "Created by {0}", "Geliştiren {0}")
+        get() = SETTINGS_CREDIT
 
     val connect
-        get() = choose("اتصال خانه", "Connect your home", "Evini bağla")
+        get() = choose("اتصال به خانه", "Connect your home", "Evini bağla")
 
     val intro
         get() =
@@ -185,7 +192,7 @@ internal class Words(val language: Language) {
     val backgroundSync
         get() =
             choose(
-                "آخرین همگام‌سازی در پس‌زمینه",
+                "آخرین همگام‌سازی پس‌زمینه",
                 "Last background sync",
                 "Son arka plan eşitlemesi",
             )
@@ -201,7 +208,7 @@ internal class Words(val language: Language) {
     val unavailable
         get() =
             choose(
-                "برنامهٔ تازه دریافت نشد. دوباره تلاش کنید.",
+                "برنامه به‌روزرسانی نشد. اتصال را بررسی کنید و دوباره تلاش کنید.",
                 "Couldn’t refresh. Check your connection and try again.",
                 "Güncellenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
             )

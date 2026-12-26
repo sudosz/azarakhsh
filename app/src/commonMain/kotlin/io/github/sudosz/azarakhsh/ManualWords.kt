@@ -14,7 +14,7 @@ internal val Words.manualIntro
 internal val Words.manualTehranNote
     get() =
         choose(
-            "همهٔ زمان‌ها به وقت تهران است.",
+            "همهٔ زمان‌ها به وقت تهران‌اند.",
             "All times use Tehran’s clock.",
             "Tüm saatler Tahran saatine göredir.",
         )
@@ -34,7 +34,7 @@ internal val Words.manualEmptyTitle
 internal val Words.manualEmptyBody
     get() =
         choose(
-            "برای شروع یک بازهٔ هفتگی یا تاریخ‌دار اضافه کنید، یا برنامه را خالی ذخیره کنید.",
+            "برای شروع، یک بازهٔ هفتگی یا تاریخ‌دار اضافه کنید یا برنامه را خالی ذخیره کنید.",
             "Add a weekly or dated interval to begin, or save to keep the schedule empty.",
             "Başlamak için haftalık veya tarihli bir aralık ekleyin ya da programı boş kaydedin.",
         )
@@ -45,7 +45,7 @@ internal val Words.manualWeeklyTitle
 internal val Words.manualWeeklyIntro
     get() =
         choose(
-            "در روزهای انتخاب‌شده هر هفته تکرار می‌شود.",
+            "در روزهای انتخاب‌شده، هر هفته تکرار می‌شود.",
             "Repeats on the selected weekdays every week.",
             "Seçilen hafta günlerinde her hafta tekrarlanır.",
         )
@@ -93,12 +93,12 @@ internal val Words.manualEditDated
     get() = choose("ویرایش بازهٔ تاریخ‌دار", "Edit dated interval", "Tarihli aralığı düzenle")
 
 internal val Words.manualOverridesTitle
-    get() = choose("استثناهای روزانه", "Day exceptions", "Gün istisnaları")
+    get() = choose("روزهای استثنا", "Day exceptions", "Gün istisnaları")
 
 internal val Words.manualOverridesIntro
     get() =
         choose(
-            "برای یک تاریخ مشخص، خاموشی آن روز را رد کنید یا با بازه‌های دلخواه جایگزین کنید.",
+            "برای یک تاریخ مشخص، خاموشی‌های آن روز را رد کنید یا با بازه‌های دلخواه جایگزین کنید.",
             "Skip outages on one date, or replace that day with custom intervals.",
             "Belirli bir tarihte o günün kesintisini atlayın veya aralıkları değiştirin.",
         )
@@ -118,7 +118,7 @@ internal val Words.manualEditOverride
     get() = choose("ویرایش استثنا", "Edit exception", "İstisnayı düzenle")
 
 internal val Words.manualSkipDay
-    get() = choose("رد کردن روز", "Skip this day", "Bu günü atla")
+    get() = choose("رد کردن این روز", "Skip this day", "Bu günü atla")
 
 internal val Words.manualSkipDayNote
     get() =
@@ -129,7 +129,7 @@ internal val Words.manualSkipDayNote
         )
 
 internal val Words.manualReplaceDay
-    get() = choose("جایگزینی برنامه", "Replace schedule", "Programı değiştir")
+    get() = choose("جایگزینی برنامهٔ روز", "Replace day’s schedule", "Günün programını değiştir")
 
 internal val Words.manualReplaceDayNote
     get() =
@@ -171,7 +171,7 @@ internal val Words.manualOvernight
 internal val Words.manualOvernightNote
     get() =
         choose(
-            "برای بازه‌های شبانه که از نیمه‌شب عبور می‌کنند روشن کنید.",
+            "برای بازه‌های شبانه که از نیمه‌شب عبور می‌کنند، روشن کنید.",
             "Turn on for overnight intervals that cross midnight.",
             "Gece yarısını aşan aralıklar için açın.",
         )
@@ -205,9 +205,9 @@ internal val Words.manualDatePlaceholder
 internal val Words.manualErrorTime
     get() =
         choose(
-            "زمان را به شکل ۲۳:۰۰ وارد کنید (ساعت ۰ تا ۲۳ و دقیقه ۰ تا ۵۹؛ پایان می‌تواند ۲۴:۰۰ باشد).",
-            "Enter a time like 23:00 (hour 0–23, minute 0–59; end can be 24:00).",
-            "23:00 gibi bir saat girin (saat 0–23, dakika 0–59; bitiş 24:00 olabilir).",
+            "زمان را مانند ۲۳:۰۰ وارد کنید (ساعت ۰ تا ۲۳، دقیقه ۰ تا ۵۹؛ پایان تا ۲۴:۰۰).",
+            "Enter a time like 23:00 (hour 0–23, minute 0–59; end up to 24:00).",
+            "23:00 gibi bir saat girin (saat 0–23, dakika 0–59; bitiş 24:00’e kadar).",
         )
 
 internal val Words.manualErrorSameTime
@@ -221,17 +221,17 @@ internal val Words.manualErrorSameTime
 internal val Words.manualErrorOvernightNeeded
     get() =
         choose(
-            "ساعت پایان باید بعد از شروع باشد؛ برای عبور از نیمه‌شب، گزینهٔ «پایان در روز بعد» را روشن کنید.",
-            "End time must be after start; turn on “Ends next day” to cross midnight.",
-            "Bitiş saati başlangıçtan sonra olmalı; gece yarısını geçmek için “Ertesi gün biter” seçeneğini açın.",
+            "پایان باید بعد از شروع باشد؛ برای عبور از نیمه‌شب «پایان در روز بعد» را روشن کنید.",
+            "End must be after start; turn on “Ends next day” to cross midnight.",
+            "Bitiş başlangıçtan sonra olmalı; gece yarısını geçmek için “Ertesi gün biter” seçeneğini açın.",
         )
 
 internal val Words.manualErrorOvernightMismatch
     get() =
         choose(
-            "در بازهٔ شبانه، ساعت پایان باید پیش از شروع باشد.",
-            "For an overnight interval, end time must be earlier than start time.",
-            "Gece yarısını aşan aralıkta bitiş saati başlangıçtan önce olmalı.",
+            "در بازهٔ شبانه، پایان باید پیش از شروع باشد.",
+            "For an overnight interval, end must be before start.",
+            "Gece yarısını aşan aralıkta bitiş, başlangıçtan önce olmalı.",
         )
 
 internal val Words.manualErrorDays
@@ -245,9 +245,9 @@ internal val Words.manualErrorDays
 internal val Words.manualErrorDate
     get() =
         choose(
-            "تاریخ میلادی معتبری به شکل ۲۰۲۶-۱۲-۲۶ وارد کنید.",
-            "Enter a valid Gregorian date as 2026-12-26.",
-            "2026-12-26 biçiminde geçerli bir Miladi tarih girin.",
+            "تاریخ میلادی معتبری مانند ۲۰۲۶-۱۲-۲۶ وارد کنید.",
+            "Enter a valid Gregorian date such as 2026-12-26.",
+            "2026-12-26 gibi geçerli bir Miladi tarih girin.",
         )
 
 internal val Words.manualErrorDuplicateOverride
@@ -261,7 +261,7 @@ internal val Words.manualErrorDuplicateOverride
 internal val Words.manualErrorOverrideEmpty
     get() =
         choose(
-            "برای جایگزینی حداقل یک بازه اضافه کنید یا حالت «رد کردن روز» را انتخاب کنید.",
+            "برای جایگزینی، حداقل یک بازه اضافه کنید یا حالت «رد کردن این روز» را انتخاب کنید.",
             "Add at least one interval to replace the day, or choose “Skip this day”.",
             "Günü değiştirmek için en az bir aralık ekleyin veya “Bu günü atla” seçeneğini seçin.",
         )
@@ -375,7 +375,7 @@ internal val Words.manualRemindersTitle
 internal val Words.manualRemindersNote
     get() =
         choose(
-            "یادآوری‌های این برنامهٔ محلی جدای از اعلان‌های ارائه‌دهنده است، فقط با روشن‌بودن اعلان‌ها کار می‌کند و سکوت، توقف و زمان‌های یادآوری را رعایت می‌کند.",
+            "یادآوری‌های این برنامهٔ محلی جدا از اعلان‌های ارائه‌دهنده‌اند، فقط با روشن‌بودن اعلان‌ها کار می‌کنند و سکوت، توقف و زمان‌های یادآوری را رعایت می‌کنند.",
             "Reminders for this local schedule are separate from provider alerts, require notifications on, and respect quiet hours, pause and reminder times.",
             "Bu yerel programın hatırlatıcıları sağlayıcı uyarılarından ayrıdır, bildirimler açıkken çalışır ve sessiz saatlere, duraklatmaya ve hatırlatma sürelerine uyar.",
         )
@@ -383,7 +383,7 @@ internal val Words.manualRemindersNote
 internal val Words.manualRemindersOff
     get() =
         choose(
-            "یادآوری‌های برنامهٔ دستی روشن نیست.",
+            "یادآوری‌های برنامهٔ دستی خاموش‌اند.",
             "Manual schedule reminders are off.",
             "Elle girilen program hatırlatıcıları kapalı.",
         )
@@ -399,8 +399,8 @@ internal val Words.manualUseTitle
 internal val Words.manualUseBody
     get() =
         choose(
-            "برنامهٔ دستی منبع فعال این مکان می‌شود. داده‌های برنامهٔ ارائه‌دهنده و حساب پاک نمی‌شوند، اما تا انتخاب دوبارهٔ برنامهٔ ارائه‌دهنده غیرفعال می‌مانند و به‌روزرسانی خودکار ارائه‌دهنده انجام نمی‌شود.",
-            "Manual schedule becomes this home’s active source. The provider feed and account stay saved but inactive until you choose the provider schedule again; automatic provider refresh is paused.",
+            "برنامهٔ دستی منبع فعال این مکان می‌شود. داده‌های برنامهٔ ارائه‌دهنده و حساب ذخیره می‌مانند، اما تا انتخاب دوبارهٔ برنامهٔ ارائه‌دهنده غیرفعال‌اند و به‌روزرسانی خودکار ارائه‌دهنده متوقف می‌شود.",
+            "The manual schedule becomes this home’s active source. Provider feed and account stay saved but inactive until you choose the provider schedule again; automatic provider refresh pauses.",
             "Elle girilen program bu evin etkin kaynağı olur. Sağlayıcı verisi ve hesabı saklı kalır ancak sağlayıcı programını yeniden seçene kadar etkin olmaz; otomatik sağlayıcı yenilemesi duraklatılır.",
         )
 
@@ -425,29 +425,29 @@ internal val Words.manualEditSchedule
         choose(
             "ویرایش برنامهٔ دستی",
             "Edit manual schedule",
-            "Elle girilen programı düzenle",
+            "Manuel programı düzenle",
         )
 
 internal val Words.manualSetUp
     get() =
         choose(
-            "ایجاد برنامهٔ دستی",
+            "تنظیم برنامهٔ دستی",
             "Set up manual schedule",
-            "Elle girilen program oluştur",
+            "Manuel program oluştur",
         )
 
 internal val Words.manualAddHome
     get() =
         choose(
-            "افزودن خانهٔ دستی",
+            "افزودن دستی خانه",
             "Add manual home",
-            "Elle girilen ev ekle",
+            "Manuel ev ekle",
         )
 
 internal val Words.noUpcomingOutage
     get() =
         choose(
-            "خاموشی پیش‌رویی در این برنامه نیست",
+            "خاموشی برنامه‌ریزی‌شده‌ای در پیش نیست",
             "No upcoming outage in this schedule",
             "Bu programda yaklaşan kesinti yok",
         )
@@ -455,7 +455,7 @@ internal val Words.noUpcomingOutage
 internal val Words.expiredDisplayedWindow
     get() =
         choose(
-            "پنجرهٔ زمان‌بندی‌شدهٔ نمایش‌داده‌شده پایان یافت",
+            "بازهٔ نمایش‌داده‌شده پایان یافت",
             "The displayed scheduled window has ended",
             "Gösterilen planlı aralık sona erdi",
         )
@@ -487,7 +487,7 @@ internal val Words.advancedTimingSection
 internal val Words.advancedAutomationSection
     get() =
         choose(
-            "ساعت، اتوماسیون و اتصال‌ها",
+            "ساعت، خودکارسازی و اتصال‌ها",
             "Watch, automation and connections",
             "Saat, otomasyon ve bağlantılar",
         )

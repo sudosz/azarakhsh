@@ -134,11 +134,35 @@ internal fun ManageHomes(
                     }
                 }
                 HorizontalDivider(color = colors.outlineVariant)
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton({ reminders(index) }, Modifier.weight(1f)) { Text(w.reminders) }
-                    TextButton({ rename = true }, Modifier.weight(1f)) { Text(w.rename) }
-                    TextButton({ remove = true }, Modifier.weight(1f)) {
-                        Text(w.remove, color = colors.error)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(
+                        { reminders(index) },
+                        Modifier.weight(1f).heightIn(min = 44.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Text(w.reminders, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
+                    TextButton(
+                        { rename = true },
+                        Modifier.weight(1f).heightIn(min = 44.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Text(w.rename, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
+                    TextButton(
+                        { remove = true },
+                        Modifier.weight(1f).heightIn(min = 44.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            w.remove,
+                            color = colors.error,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
@@ -223,6 +247,6 @@ internal fun ManageHomes(
         onClick = { openManual(null) },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
-        Text(w.manualAddHome)
+        Text(w.manualAddHome, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }

@@ -1,5 +1,6 @@
 package io.github.sudosz.azarakhsh
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,9 +14,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
@@ -559,16 +568,81 @@ internal fun Settings(
             Toggle(w.offline, state.offline, w.demoWarning) { update(state.copy(offline = it)) }
         }
     }
-    Text(w.credit.replace("{0}", "sudosz") + " · GPL-3.0-only", color = colors.onSurfaceVariant)
-    Text("Vazirmatn · SIL OFL 1.1", color = colors.onSurfaceVariant, fontSize = 13.sp)
-    TextButton({ confirm = true }) { Text(w.disconnect, color = colors.error) }
+    SettingsCredit()
+    OutlinedButton(
+        onClick = { confirm = true },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+        border = BorderStroke(1.dp, colors.error),
+    ) {
+        Text(
+            w.disconnect,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+        )
+    }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(w.disconnect) },
             text = { Text(w.confirm) },
-            confirmButton = { TextButton(clear) { Text(w.disconnect) } },
+            confirmButton = {
+                TextButton(clear) { Text(w.disconnect, color = colors.error) }
+            },
             dismissButton = { TextButton({ confirm = false }) { Text(w.cancel) } },
         )
     }
 }
+
+/** Keeps Latin attribution lines centered and Bidi-correct in every interface direction. */
+@Composable
+private fun SettingsCredit() {
+    val linkStyles =
+        TextLinkStyles(
+            style =
+                SpanStyle(
+                    color = colors.primary,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = TextDecoration.Underline,
+                ),
+        )
+    val latinCentered = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            settingsCreditAnnotatedString(linkStyles),
+            Modifier.fillMaxWidth(),
+            color = colors.onSurfaceVariant,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            style = latinCentered,
+        )
+        Text(
+            SETTINGS_CODE_LICENSE,
+            Modifier.fillMaxWidth(),
+            color = colors.onSurfaceVariant,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            style = latinCentered,
+        )
+        Text(
+            SETTINGS_FONT_LICENSE,
+            Modifier.fillMaxWidth(),
+            color = colors.onSurfaceVariant,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            style = latinCentered,
+        )
+    }
+}
+
+internal fun settingsCreditAnnotatedString(linkStyles: TextLinkStyles? = null): AnnotatedString =
+    buildAnnotatedString {
+        append(SETTINGS_CREDIT_PREFIX)
+        withLink(LinkAnnotation.Url(SETTINGS_AUTHOR_URL, linkStyles)) {
+            append(SETTINGS_AUTHOR)
+        }
+    }

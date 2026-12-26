@@ -21,7 +21,7 @@ internal val Words.pendingHint
             "Seçilen faturalar ve oturumunuz kaydedilir. Hatırlatmalar için önce program alınmalıdır.",
         )
 internal val Words.saveReady
-    get() = choose("ذخیرهٔ قبض‌های آماده", "Save available homes", "Hazır evleri kaydet")
+    get() = choose("ذخیرهٔ خانه‌های آماده", "Save available homes", "Hazır evleri kaydet")
 internal val Words.ready
     get() = choose("آمادهٔ ذخیره", "Ready to save", "Kayda hazır")
 internal val Words.rename
@@ -33,7 +33,7 @@ internal val Words.remove
 internal val Words.removeHint
     get() =
         choose(
-            "برنامه و یادآوری‌های این مکان از این دستگاه حذف می‌شود.",
+            "برنامه و یادآوری‌های این مکان از این دستگاه حذف می‌شوند.",
             "This removes the schedule and reminders for this place from this device.",
             "Bu yerin programı ve hatırlatmaları cihazdan silinecek.",
         )
@@ -54,70 +54,68 @@ internal val Words.manageHint
             "Hatırlatmaları değiştirmek için bir yer seçin.",
         )
 
-internal fun Words.describe(issue: FetchIssue): String {
-    val explanation =
-        when (issue) {
-            FetchIssue.PENDING ->
-                choose(
-                    "در انتظار اولین دریافت برنامه. تا آن زمان یادآوری ندارید.",
-                    "Waiting for the first schedule. Reminders start after sync.",
-                    "İlk program bekleniyor. Hatırlatmalar eşitlemeden sonra başlar.",
-                )
-            FetchIssue.NETWORK ->
-                choose(
-                    "اتصال اینترنت را بررسی کنید.",
-                    "Check your internet connection.",
-                    "İnternet bağlantınızı kontrol edin.",
-                )
-            FetchIssue.TIMEOUT ->
-                choose(
-                    "پاسخ برق من دیر رسید. دوباره تلاش کنید.",
-                    "Barghe Man timed out. Try again.",
-                    "Yanıt gecikti. Tekrar deneyin.",
-                )
-            FetchIssue.SESSION -> expired
-            FetchIssue.REQUEST ->
-                choose(
-                    "برق من درخواست برنامه را نپذیرفت. بعداً دوباره تلاش کنید.",
-                    "Barghe Man rejected the schedule request. Try again later.",
-                    "Barghe Man program isteğini reddetti. Daha sonra tekrar deneyin.",
-                )
-            FetchIssue.DATE_RANGE ->
-                choose(
-                    "برق من بازهٔ زمانی را نپذیرفت. تاریخ دستگاه را بررسی کنید.",
-                    "Barghe Man rejected the date range. Check your device date.",
-                    "Barghe Man tarih aralığını reddetti. Cihaz tarihini kontrol edin.",
-                )
-            FetchIssue.BILL ->
-                choose(
-                    "برق من درخواست را نپذیرفت. قبض را در برق من بررسی کنید.",
-                    "Request rejected. Check this bill in Barghe Man.",
-                    "İstek reddedildi. Faturayı Barghe Man’de kontrol edin.",
-                )
-            FetchIssue.SERVER ->
-                choose(
-                    "برق من در دسترس نیست. بعداً تلاش کنید.",
-                    "Barghe Man is unavailable. Try later.",
-                    "Barghe Man kullanılamıyor. Daha sonra deneyin.",
-                )
-            FetchIssue.FORMAT ->
-                choose(
-                    "پاسخ قابل خواندن نیست. برنامه را در برق من بررسی کنید.",
-                    "Couldn’t read the schedule. Check Barghe Man.",
-                    "Program okunamadı. Barghe Man’i kontrol edin.",
-                )
-            FetchIssue.PARTIAL ->
-                choose(
-                    "برنامه ناقص است. زمان‌ها را در برق من بررسی کنید.",
-                    "Schedule incomplete. Check times in Barghe Man.",
-                    "Program eksik. Saatleri Barghe Man’de kontrol edin.",
-                )
-            FetchIssue.RATE_LIMIT ->
-                choose(
-                    "تعداد درخواست‌ها زیاد است. بعداً تلاش کنید.",
-                    "Too many requests. Try later.",
-                    "Çok fazla istek. Daha sonra deneyin.",
-                )
-        }
-    return "$explanation · \u2066${issue.name}\u2069"
-}
+/** User-facing issue explanation; raw diagnostic tokens stay in provider logs, never notices. */
+internal fun Words.describe(issue: FetchIssue): String =
+    when (issue) {
+        FetchIssue.PENDING ->
+            choose(
+                "در انتظار دریافت اولین برنامه. تا آن زمان یادآوری‌ای ندارید.",
+                "Waiting for the first schedule. Reminders start after sync.",
+                "İlk program bekleniyor. Hatırlatmalar eşitlemeden sonra başlar.",
+            )
+        FetchIssue.NETWORK ->
+            choose(
+                "اتصال اینترنت را بررسی کنید.",
+                "Check your internet connection.",
+                "İnternet bağlantınızı kontrol edin.",
+            )
+        FetchIssue.TIMEOUT ->
+            choose(
+                "پاسخ برق من دیر رسید. دوباره تلاش کنید.",
+                "Barghe Man timed out. Try again.",
+                "Barghe Man yanıtı gecikti. Tekrar deneyin.",
+            )
+        FetchIssue.SESSION -> expired
+        FetchIssue.REQUEST ->
+            choose(
+                "برق من درخواست برنامه را نپذیرفت. بعداً دوباره تلاش کنید.",
+                "Barghe Man rejected the schedule request. Try again later.",
+                "Barghe Man program isteğini reddetti. Daha sonra tekrar deneyin.",
+            )
+        FetchIssue.DATE_RANGE ->
+            choose(
+                "برق من بازهٔ زمانی را نپذیرفت. تاریخ دستگاه را بررسی کنید.",
+                "Barghe Man rejected the date range. Check your device date.",
+                "Barghe Man tarih aralığını reddetti. Cihaz tarihini kontrol edin.",
+            )
+        FetchIssue.BILL ->
+            choose(
+                "درخواست رد شد. شناسهٔ قبض را در برق من بررسی کنید.",
+                "Request rejected. Check this bill in Barghe Man.",
+                "İstek reddedildi. Faturayı Barghe Man’de kontrol edin.",
+            )
+        FetchIssue.SERVER ->
+            choose(
+                "برق من در دسترس نیست. بعداً تلاش کنید.",
+                "Barghe Man is unavailable. Try later.",
+                "Barghe Man kullanılamıyor. Daha sonra deneyin.",
+            )
+        FetchIssue.FORMAT ->
+            choose(
+                "پاسخ قابل خواندن نیست. برنامه را در برق من بررسی کنید.",
+                "Couldn’t read the schedule. Check Barghe Man.",
+                "Program okunamadı. Barghe Man’i kontrol edin.",
+            )
+        FetchIssue.PARTIAL ->
+            choose(
+                "برنامه ناقص است. زمان‌ها را در برق من بررسی کنید.",
+                "Schedule incomplete. Check times in Barghe Man.",
+                "Program eksik. Saatleri Barghe Man’de kontrol edin.",
+            )
+        FetchIssue.RATE_LIMIT ->
+            choose(
+                "تعداد درخواست‌ها زیاد است. بعداً تلاش کنید.",
+                "Too many requests. Try later.",
+                "Çok fazla istek. Daha sonra deneyin.",
+            )
+    }
