@@ -63,6 +63,9 @@ interface Platform {
     val telegramSendSupported: Boolean
         get() = false
 
+    val outageHistorySupported: Boolean
+        get() = false
+
     val approximate: Boolean
         get() = false
 }
@@ -88,6 +91,8 @@ internal data class Place(
     val eveningBriefing: Boolean = false,
     val detailedChangeNotices: Boolean = false,
     val batteryHint: Boolean = false,
+    val historyEnabled: Boolean = false,
+    val history: List<OutageHistoryEntry> = emptyList(),
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -357,12 +362,15 @@ internal suspend fun syncWithFetcher(
                 } else {
                     place.lastBackgroundSync
                 }
+            val remainingAccount = account.takeUnless { feed.status == SyncStatus.EXPIRED }
             place.copy(
                 feed = feed,
-                account = account.takeUnless { feed.status == SyncStatus.EXPIRED },
+                account = remainingAccount,
                 billId = account.bill,
                 issue = issue,
                 lastBackgroundSync = backgroundStamp,
+                historyEnabled = place.historyEnabled && remainingAccount != null,
+                history = if (remainingAccount == null) emptyList() else place.history,
             )
         }
     save(platform, state.copy(places = places))

@@ -58,6 +58,9 @@ class AndroidPlatform(
     override val telegramSendSupported: Boolean
         get() = canConnect
 
+    override val outageHistorySupported: Boolean
+        get() = canConnect
+
     override fun sharePlainText(subject: String, text: String): Boolean {
         val host = activity ?: return false
         val send =

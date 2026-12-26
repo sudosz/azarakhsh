@@ -275,6 +275,7 @@ internal fun CalendarPage(
     state: Household,
     now: Long,
     index: Int,
+    update: (Household) -> Unit,
     select: (Int) -> Unit,
 ) {
     val first = tehranDate(now)
@@ -325,6 +326,7 @@ internal fun CalendarPage(
     ) {
         TelegramSend(w, platform, state, index, now)
     }
+    OutageHistoryPanel(w, platform, state, index, now, update)
     Text("Asia/Tehran", color = colors.onSurfaceVariant, fontSize = 13.sp)
 }
 

@@ -105,10 +105,12 @@ internal fun Household.withHomes(homes: List<Place>): Household {
         else if (home.issue != FetchIssue.PENDING) {
             val old = merged[index]
             merged[index] =
-                home.copy(
+                old.copy(
+                    feed = home.feed,
+                    account = home.account,
+                    issue = home.issue,
+                    billId = home.billId,
                     name = old.name.ifBlank { home.name },
-                    offsets = old.offsets,
-                    lastBackgroundSync = old.lastBackgroundSync,
                 )
         }
     }
