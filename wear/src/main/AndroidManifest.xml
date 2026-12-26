@@ -45,7 +45,7 @@
                 <data
                     android:scheme="wear"
                     android:host="*"
-                    android:pathPrefix="/azarakhsh/summary" />
+                    android:path="/azarakhsh/summary" />
             </intent-filter>
         </service>
 

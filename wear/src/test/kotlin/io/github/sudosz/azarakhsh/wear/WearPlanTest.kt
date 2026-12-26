@@ -472,4 +472,140 @@ class WearPlanTest {
                 .startsWith("Sample data"),
         )
     }
+
+    @Test
+    fun wearBoundaryRejectsOversizedSummaryWrongPathAndOversizedPlan() {
+        val validPlan = plan()
+        assertTrue(isExactWearPath(WEAR_DATA_PATH))
+        assertFalse(isExactWearPath("/azarakhsh/summary/extra"))
+        assertFalse(isExactWearPath("/azarakhsh/summary2"))
+        assertFalse(isExactWearPath("/azarakhsh"))
+        assertFalse(isExactWearPath(null))
+
+        val atLimit = "a".repeat(WEAR_SUMMARY_LIMIT)
+        val bounded = validateWearState(1_000L, atLimit, validPlan)
+        assertNotNull(bounded)
+        assertEquals(atLimit, bounded!!.summary)
+        assertEquals("", validateWearState(1_000L, null, validPlan)?.summary)
+        assertNull(validateWearState(0L, atLimit, validPlan))
+        assertNull(validateWearState(-1L, atLimit, validPlan))
+        assertNull(validateWearState(1_000L, atLimit + "b", validPlan))
+
+        val oversizedTimes = LongArray(WearReminderPlan.LIMIT + 100) { 1_000L + it }
+        val oversizedKinds = List(WearReminderPlan.LIMIT + 100) { WearReminderKind.SOON.code }
+        assertNull(
+            WearReminderPlan.fromPayload(
+                version = 1,
+                enabled = true,
+                language = "EN",
+                sample = false,
+                times = oversizedTimes,
+                kinds = oversizedKinds,
+            ),
+        )
+    }
+
+    @Test
+    fun persistencePolicyNeverStoresSummaryAndRequiresWatchConsent() {
+        val enabled = plan(listOf(reminder(5_000L)))
+        // Before watch opt-in a newer payload is neither stored nor allowed to restore anything.
+        assertNull(
+            WearPersistencePolicy.apply(
+                WearPersistedState(),
+                consent = false,
+                incoming = WatchState("Private villa", 100L, enabled),
+            ),
+        )
+        assertEquals(
+            WearPersistedState(100L, WearReminderPlan.DISABLED),
+            WearPersistencePolicy.read(consent = false, timestamp = 100L, storedPlan = enabled),
+        )
+        assertEquals(
+            WearPersistedState(),
+            WearPersistencePolicy.read(consent = true, timestamp = 0L, storedPlan = enabled),
+        )
+        val consented = WearPersistencePolicy.read(true, 100L, enabled)
+        assertEquals(WearPersistedState(100L, enabled), consented)
+
+        // Equal and older payloads are replays: they cannot overwrite or restore the plan.
+        assertNull(
+            WearPersistencePolicy.apply(
+                consented,
+                consent = true,
+                incoming = WatchState("Replay", 100L, WearReminderPlan.DISABLED),
+            ),
+        )
+        assertNull(
+            WearPersistencePolicy.apply(
+                consented,
+                consent = true,
+                incoming = WatchState("Older", 90L, WearReminderPlan.DISABLED),
+            ),
+        )
+        assertEquals(
+            WearPersistedState(200L, enabled),
+            WearPersistencePolicy.apply(
+                consented,
+                consent = true,
+                incoming = WatchState("New", 200L, enabled),
+            ),
+        )
+        assertEquals(
+            WearPersistedState(200L, WearReminderPlan.DISABLED),
+            WearPersistencePolicy.apply(
+                consented,
+                consent = true,
+                incoming = WatchState("Phone off", 200L, WearReminderPlan.DISABLED),
+            ),
+        )
+
+        // Phone deletion and revocation wipe the plan but preserve the ordering tombstone.
+        val revoked = WearPersistencePolicy.revocation(consented)
+        assertEquals(WearPersistedState(100L, WearReminderPlan.DISABLED), revoked)
+        assertEquals(
+            WearPersistedState(100L, WearReminderPlan.DISABLED),
+            WearPersistencePolicy.cleared(consented),
+        )
+        assertEquals(WearPersistedState(), WearPersistencePolicy.revocation(WearPersistedState()))
+
+        // Re-enabling consent restores the authoritative latest item including equal tombstone,
+        // but never accepts an older payload or restores without consent.
+        assertNull(
+            WearPersistencePolicy.restoreLatestOnConsent(
+                revoked,
+                consent = false,
+                latest = WatchState("Latest", 100L, enabled),
+            ),
+        )
+        assertNull(
+            WearPersistencePolicy.restoreLatestOnConsent(
+                revoked,
+                consent = true,
+                latest = WatchState("Old", 90L, enabled),
+            ),
+        )
+        assertEquals(
+            WearPersistedState(100L, enabled),
+            WearPersistencePolicy.restoreLatestOnConsent(
+                revoked,
+                consent = true,
+                latest = WatchState("Latest", 100L, enabled),
+            ),
+        )
+    }
+
+    @Test
+    fun displaySummaryRepopulatesAfterRestartButRejectsEqualAndOlderReplays() {
+        val state100 = WatchState("Summary", 100L, plan())
+        assertTrue(acceptWearDisplay(0L, 0L, state100))
+        // Fresh process: memory is empty, so the persisted/loaded equal timestamp fills display.
+        assertTrue(acceptWearDisplay(0L, 100L, state100))
+        // Existing summary or cleared display is never overwritten by equal/older replays.
+        assertFalse(acceptWearDisplay(100L, 100L, state100))
+        assertFalse(acceptWearDisplay(100L, 100L, WatchState("Older", 99L, plan())))
+        assertFalse(acceptWearDisplay(100L, 100L, WatchState("", 100L, plan())))
+        assertFalse(acceptWearDisplay(0L, 100L, WatchState("Older", 99L, plan())))
+        assertFalse(acceptWearDisplay(100L, 0L, WatchState("Older", 99L, plan())))
+        assertTrue(acceptWearDisplay(100L, 100L, WatchState("Newer", 101L, plan())))
+    }
 }

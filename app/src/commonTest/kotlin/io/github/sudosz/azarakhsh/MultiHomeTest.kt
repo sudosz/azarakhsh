@@ -529,7 +529,7 @@ class MultiHomeTest {
     }
 
     @Test
-    fun watchSummaryShowsNearestUpcomingHomeLabelWhenMultiple() {
+    fun watchSummaryUsesGenericHomeNumbersAndNeverSavedNames() {
         val device = Device()
         val now = nowMs()
         val far = Outage("far", now + 3 * HOUR, now + 4 * HOUR)
@@ -559,9 +559,28 @@ class MultiHomeTest {
                 places = listOf(placeA, placeB.copy(name = "Shop")),
             ),
         )
-        assertTrue(watchSummary(device).startsWith("Shop · "))
+        val renamedSummary = watchSummary(device)
+        assertTrue(renamedSummary.startsWith("Home 2 · "), renamedSummary)
+        assertFalse(renamedSummary.contains("Shop"), renamedSummary)
+        assertFalse(renamedSummary.contains("Villa"), renamedSummary)
         val renamed = multi.copy(places = listOf(placeA, placeB.copy(name = "Shop")))
         assertEquals("Shop", renamed.watchHome(now)?.label(words, 1))
+
+        val namedFa = listOf(placeA.copy(name = "ویلا"), placeB.copy(name = "فروشگاه"))
+        val faWords = Words(Language.FA)
+        save(device, Household(language = Language.FA, places = namedFa))
+        val faSummary = watchSummary(device)
+        assertTrue(faSummary.startsWith(faWords.changePlace(1) + " · "), faSummary)
+        assertFalse(faSummary.contains("ویلا"), faSummary)
+        assertFalse(faSummary.contains("فروشگاه"), faSummary)
+
+        val namedTr = listOf(placeA.copy(name = "Yazlık"), placeB.copy(name = "Dükkân"))
+        val trWords = Words(Language.TR)
+        save(device, Household(language = Language.TR, places = namedTr))
+        val trSummary = watchSummary(device)
+        assertTrue(trSummary.startsWith(trWords.changePlace(1) + " · "), trSummary)
+        assertFalse(trSummary.contains("Yazlık"), trSummary)
+        assertFalse(trSummary.contains("Dükkân"), trSummary)
 
         save(device, Household(language = Language.EN, places = listOf(placeA)))
         val single = watchSummary(device)

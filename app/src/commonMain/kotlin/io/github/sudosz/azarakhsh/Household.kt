@@ -448,6 +448,10 @@ private fun Household.watchEntry(now: Long): WatchEntry? {
 
 internal fun Household.watchHome(now: Long): Place? = watchEntry(now)?.place
 
+/**
+ * Privacy-reduced watch summary: with multiple homes it uses only a localized generic home number
+ * and never includes saved home names, accounts, tokens, bills or provider IDs.
+ */
 fun watchSummary(platform: Platform): String = watchSummary(load(platform), nowMs())
 
 internal fun watchSummary(state: Household, now: Long): String {
@@ -458,7 +462,7 @@ internal fun watchSummary(state: Household, now: Long): String {
     val stale = state.offline || chosen.place.feed.stale(now)
     val window = chosen.next?.let { words.date(tehranDate(it.start)) + " " + words.window(it) }
     val sample = if (state.demo) words.sample + " · " else ""
-    val label = if (state.places.size > 1) chosen.place.label(words, chosen.index) + " · " else ""
+    val label = if (state.places.size > 1) words.changePlace(chosen.index) + " · " else ""
     return sample +
         label +
         (window ?: if (stale) words.noSchedule else words.empty) +

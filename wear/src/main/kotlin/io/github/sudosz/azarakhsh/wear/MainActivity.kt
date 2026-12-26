@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
 private fun WearRoot() {
     val context = LocalContext.current.applicationContext
     val handler = remember { Handler(Looper.getMainLooper()) }
+    val client = remember { runCatching { Wearable.getDataClient(context) }.getOrNull() }
     var state by remember {
         mutableStateOf(
             runCatching { WearReminderStore.watchState(context) }.getOrDefault(WatchState()),
@@ -110,6 +111,25 @@ private fun WearRoot() {
             runCatching { WearReminderStore.notificationsEnabled(context) }.getOrDefault(false),
         )
     }
+    val reloadLatest: () -> Unit = {
+        val dataClient = client
+        if (dataClient != null) {
+            WearData.load(dataClient) { loaded ->
+                handler.post {
+                    val at = System.currentTimeMillis()
+                    runCatching {
+                        WearReminderStore.applyLatestOnConsent(context, loaded, at)
+                    }
+                    state =
+                        runCatching { WearReminderStore.watchState(context) }.getOrDefault(state)
+                    notificationsAllowed =
+                        runCatching { WearReminderStore.notificationsEnabled(context) }
+                            .getOrDefault(notificationsAllowed)
+                    now = at
+                }
+            }
+        }
+    }
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             notificationsAllowed =
@@ -117,6 +137,7 @@ private fun WearRoot() {
             if (granted) {
                 consent = true
                 runCatching { WearReminderStore.setConsent(context, true) }
+                reloadLatest()
             }
             now = System.currentTimeMillis()
         }
@@ -129,7 +150,7 @@ private fun WearRoot() {
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(client) {
         val listener = DataClient.OnDataChangedListener { events ->
             val result =
                 try {
@@ -148,19 +169,13 @@ private fun WearRoot() {
                         result.deleted -> WearReminderStore.clear(context)
                     }
                 }
-                state =
-                    if (changed == null && result.deleted) {
-                        WearReminderStore.watchState(context)
-                    } else {
-                        runCatching { WearReminderStore.watchState(context) }.getOrDefault(state)
-                    }
+                state = runCatching { WearReminderStore.watchState(context) }.getOrDefault(state)
                 notificationsAllowed =
                     runCatching { WearReminderStore.notificationsEnabled(context) }
                         .getOrDefault(notificationsAllowed)
                 now = at
             }
         }
-        val client = runCatching { Wearable.getDataClient(context) }.getOrNull()
         if (client != null) {
             runCatching { client.addListener(listener) }
             WearData.load(client) { loaded ->
@@ -199,6 +214,7 @@ private fun WearRoot() {
             runCatching { WearReminderStore.setConsent(context, true) }
             notificationsAllowed =
                 runCatching { WearReminderStore.notificationsEnabled(context) }.getOrDefault(false)
+            reloadLatest()
         }
         now = System.currentTimeMillis()
     }

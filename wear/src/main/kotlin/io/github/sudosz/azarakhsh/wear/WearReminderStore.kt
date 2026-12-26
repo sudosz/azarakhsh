@@ -9,6 +9,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -18,44 +19,86 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 
 /**
- * Persists the validated watch plan and schedules inexact local alarms only after both the phone
- * opted in (plan enabled) and the watch granted its own consent and notification permission.
+ * Stores only the watch reminder consent flag, an ordering timestamp tombstone and (after the
+ * watch's own opt-in) the validated reminder plan. Summaries and legacy plaintext summary keys are
+ * never persisted: display text is kept in process memory and refreshed from the Wear Data Layer.
+ * Reminder payloads received before opt-in are not persisted; enabling consent reloads the latest
+ * Data Layer item. Revoking consent cancels alarms/notifications and wipes the plan while retaining
+ * the timestamp tombstone so older payloads cannot resurrect reminders.
  */
 internal object WearReminderStore {
     private const val PREFS = "wear_reminders"
     private const val KEY_TIMESTAMP = "timestamp"
-    private const val KEY_SUMMARY = "summary"
     private const val KEY_PLAN = "plan"
     private const val KEY_CONSENT = "consent"
+    private const val LEGACY_KEY_SUMMARY = "summary"
     private const val ACTION_REMINDER = "io.github.sudosz.azarakhsh.wear.action.REMINDER"
     const val EXTRA_AT = "io.github.sudosz.azarakhsh.wear.extra.AT"
     const val EXTRA_KIND = "io.github.sudosz.azarakhsh.wear.extra.KIND"
     private const val CHANNEL_ID = "wear_outage_reminders"
     private const val NOTIFICATION_TAG = "azarakhsh.wear.reminder"
 
-    private fun prefs(context: Context) =
+    // Display state only: summaries are never written to SharedPreferences.
+    private var memorySummary: String? = null
+    private var memoryTimestamp: Long = 0L
+
+    private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    @Synchronized
-    fun read(context: Context): WearWatchStoreState {
-        val prefs = prefs(context)
-        val timestamp = prefs.getLong(KEY_TIMESTAMP, 0L)
-        if (timestamp <= 0L) return WearWatchStoreState()
-        val summary = prefs.getString(KEY_SUMMARY, "") ?: ""
-        val plan =
-            prefs.getString(KEY_PLAN, null)?.let(::decodeWearPlan) ?: WearReminderPlan.DISABLED
-        return WearWatchStoreState(timestamp = timestamp, summary = summary, plan = plan)
+    private fun cleanupLegacy(prefs: SharedPreferences, consent: Boolean) {
+        val removeOldSummary = prefs.contains(LEGACY_KEY_SUMMARY)
+        val removeUnconsentedPlan = !consent && prefs.contains(KEY_PLAN)
+        if (!removeOldSummary && !removeUnconsentedPlan) return
+        prefs.edit(commit = true) {
+            if (removeOldSummary) remove(LEGACY_KEY_SUMMARY)
+            if (removeUnconsentedPlan) remove(KEY_PLAN)
+        }
     }
 
-    private fun write(context: Context, state: WearWatchStoreState) {
-        prefs(context).edit {
+    private fun readPersisted(context: Context, consent: Boolean): WearPersistedState {
+        val prefs = prefs(context)
+        cleanupLegacy(prefs, consent)
+        val timestamp = prefs.getLong(KEY_TIMESTAMP, 0L)
+        val storedPlan =
+            if (consent && timestamp > 0L) {
+                prefs.getString(KEY_PLAN, null)?.let(::decodeWearPlan)
+            } else {
+                null
+            }
+        return WearPersistencePolicy.read(consent, timestamp, storedPlan)
+    }
+
+    private fun readRawPersisted(context: Context): WearPersistedState {
+        val prefs = prefs(context)
+        val timestamp = prefs.getLong(KEY_TIMESTAMP, 0L)
+        val storedPlan =
+            if (timestamp > 0L) {
+                prefs.getString(KEY_PLAN, null)?.let(::decodeWearPlan)
+            } else {
+                null
+            }
+        return WearPersistedState(
+            timestamp = if (timestamp > 0L) timestamp else 0L,
+            plan = storedPlan ?: WearReminderPlan.DISABLED,
+        )
+    }
+
+    private fun writePersisted(
+        context: Context,
+        state: WearPersistedState,
+        consent: Boolean,
+    ) {
+        prefs(context).edit(commit = true) {
+            remove(LEGACY_KEY_SUMMARY)
             if (state.timestamp > 0L) {
                 putLong(KEY_TIMESTAMP, state.timestamp)
-                putString(KEY_SUMMARY, state.summary ?: "")
-                putString(KEY_PLAN, encodeWearPlan(state.plan))
+                if (consent && state.plan.enabled) {
+                    putString(KEY_PLAN, encodeWearPlan(state.plan))
+                } else {
+                    remove(KEY_PLAN)
+                }
             } else {
                 remove(KEY_TIMESTAMP)
-                remove(KEY_SUMMARY)
                 remove(KEY_PLAN)
             }
         }
@@ -63,8 +106,13 @@ internal object WearReminderStore {
 
     @Synchronized
     fun watchState(context: Context): WatchState {
-        val state = read(context)
-        return WatchState(state.summary, state.timestamp, state.plan)
+        val consent = consent(context)
+        val persisted = readPersisted(context, consent)
+        return WatchState(
+            summary = memorySummary,
+            timestamp = memoryTimestamp,
+            plan = if (consent) persisted.plan else WearReminderPlan.DISABLED,
+        )
     }
 
     @Synchronized
@@ -72,9 +120,22 @@ internal object WearReminderStore {
 
     @Synchronized
     fun setConsent(context: Context, enabled: Boolean) {
-        prefs(context).edit { putBoolean(KEY_CONSENT, enabled) }
-        if (!enabled) cancelActiveNotifications(context)
-        reconcileScheduling(context, System.currentTimeMillis())
+        if (enabled) {
+            val hadConsent = consent(context)
+            prefs(context).edit(commit = true) {
+                putBoolean(KEY_CONSENT, true)
+                remove(LEGACY_KEY_SUMMARY)
+                // Never retain a payload received while opt-in was off; reload latest instead.
+                if (!hadConsent) remove(KEY_PLAN)
+            }
+            reconcileScheduling(context, System.currentTimeMillis())
+            return
+        }
+        val current = readRawPersisted(context)
+        prefs(context).edit(commit = true) { putBoolean(KEY_CONSENT, false) }
+        cancelAlarms(context, current.plan)
+        writePersisted(context, WearPersistencePolicy.revocation(current), consent = false)
+        cancelActiveNotifications(context)
     }
 
     fun notificationsEnabled(context: Context): Boolean {
@@ -92,30 +153,105 @@ internal object WearReminderStore {
 
     @Synchronized
     fun applyState(context: Context, incoming: WatchState, now: Long): Boolean {
-        val current = read(context)
-        val updated = current.apply(incoming) ?: return false
-        cancelAlarms(context, current.plan)
-        write(context, updated)
-        if (!updated.plan.enabled) cancelActiveNotifications(context)
-        scheduleAlarms(context, updated, now)
-        return true
+        val consent = consent(context)
+        val persisted = readPersisted(context, consent)
+        var changed = false
+        val updated = WearPersistencePolicy.apply(persisted, consent, incoming)
+        val nextPersisted =
+            if (updated != null) {
+                cancelAlarms(context, persisted.plan)
+                writePersisted(context, updated, consent = true)
+                if (!updated.plan.enabled) cancelActiveNotifications(context)
+                changed = true
+                updated
+            } else {
+                persisted
+            }
+        if (acceptWearDisplay(memoryTimestamp, persisted.timestamp, incoming)) {
+            memorySummary = incoming.summary ?: ""
+            memoryTimestamp = incoming.timestamp
+            changed = true
+        }
+        if (consent) {
+            scheduleAlarms(
+                context,
+                WearWatchStoreState(nextPersisted.timestamp, memorySummary, nextPersisted.plan),
+                now,
+            )
+        }
+        return changed
+    }
+
+    /**
+     * Called when the watch UI enables consent and reloads the authoritative latest Data Layer
+     * item. Equal to a revocation/clear tombstone is allowed so a still-current plan is restored;
+     * older payloads stay rejected by the ordering tombstone.
+     */
+    @Synchronized
+    fun applyLatestOnConsent(context: Context, latest: WatchState, now: Long): Boolean {
+        val consent = consent(context)
+        val persisted = readPersisted(context, consent)
+        var changed = false
+        val restored =
+            WearPersistencePolicy.restoreLatestOnConsent(persisted, consent, latest)?.let { state ->
+                // Prune obsolete times so an equal-timestamp reload cannot restore past reminders.
+                val pruned =
+                    WearWatchStoreState(state.timestamp, memorySummary, state.plan).prune(now).plan
+                state.copy(plan = pruned)
+            }
+        val nextPersisted =
+            if (restored != null) {
+                cancelAlarms(context, persisted.plan)
+                writePersisted(context, restored, consent = true)
+                if (!restored.plan.enabled) cancelActiveNotifications(context)
+                changed = true
+                restored
+            } else {
+                persisted
+            }
+        if (acceptWearDisplay(memoryTimestamp, persisted.timestamp, latest)) {
+            memorySummary = latest.summary ?: ""
+            memoryTimestamp = latest.timestamp
+            changed = true
+        }
+        if (consent) {
+            scheduleAlarms(
+                context,
+                WearWatchStoreState(nextPersisted.timestamp, memorySummary, nextPersisted.plan),
+                now,
+            )
+        }
+        return changed
     }
 
     @Synchronized
     fun clear(context: Context) {
-        val current = read(context)
-        cancelAlarms(context, current.plan)
-        write(context, current.cleared())
+        val consent = consent(context)
+        val persisted = readPersisted(context, consent)
+        cancelAlarms(context, persisted.plan)
+        if (consent) {
+            writePersisted(context, WearPersistencePolicy.cleared(persisted), consent = true)
+        }
         cancelActiveNotifications(context)
+        val displayTimestamp = maxOf(memoryTimestamp, persisted.timestamp)
+        if (displayTimestamp > 0L) {
+            memorySummary = ""
+            memoryTimestamp = displayTimestamp
+        }
     }
 
     @Synchronized
     fun reconcileScheduling(context: Context, now: Long) {
-        val current = read(context)
+        val consent = consent(context)
+        val persisted = readPersisted(context, consent)
+        if (!consent) return
+        val current = WearWatchStoreState(persisted.timestamp, memorySummary, persisted.plan)
         val pruned = current.prune(now)
-        cancelAlarms(context, current.plan)
-        if (pruned != current) write(context, pruned)
-        if (current.plan.enabled && !pruned.plan.enabled) cancelActiveNotifications(context)
+        cancelAlarms(context, persisted.plan)
+        if (pruned.plan != persisted.plan) {
+            writePersisted(context, persisted.copy(plan = pruned.plan), consent = true)
+        }
+        if (persisted.plan.enabled && !pruned.plan.enabled) cancelActiveNotifications(context)
         scheduleAlarms(context, pruned, now)
     }
 
@@ -126,35 +262,46 @@ internal object WearReminderStore {
      */
     @Synchronized
     fun ensureScheduled(context: Context, now: Long) {
-        val current = read(context)
+        val consent = consent(context)
+        val persisted = readPersisted(context, consent)
+        val current = WearWatchStoreState(persisted.timestamp, memorySummary, persisted.plan)
         if (
             WearReminderPolicy.shouldSchedule(
-                watchConsent = consent(context),
+                watchConsent = consent,
                 notificationsEnabled = notificationsEnabled(context),
-                planEnabled = current.plan.enabled,
+                planEnabled = persisted.plan.enabled,
             )
         ) {
             scheduleAlarms(context, current, now)
         } else {
-            cancelAlarms(context, current.plan)
+            cancelAlarms(context, persisted.plan)
         }
     }
 
     @Synchronized
     fun due(context: Context, at: Long, kind: WearReminderKind, now: Long): WearDueReminder? {
         if (!consent(context)) return null
-        val current = read(context)
+        val persisted = readPersisted(context, true)
+        val current = WearWatchStoreState(persisted.timestamp, memorySummary, persisted.plan)
         return when (val decision = current.deliver(at, kind, now)) {
             WearDeliveryDecision.Ignored,
             WearDeliveryDecision.Early -> null
 
             is WearDeliveryDecision.LateDropped -> {
-                write(context, decision.nextState)
+                writePersisted(
+                    context,
+                    persisted.copy(plan = decision.nextState.plan),
+                    consent = true,
+                )
                 null
             }
 
             is WearDeliveryDecision.Deliver -> {
-                write(context, decision.due.nextState)
+                writePersisted(
+                    context,
+                    persisted.copy(plan = decision.due.nextState.plan),
+                    consent = true,
+                )
                 decision.due
             }
         }

@@ -1,5 +1,8 @@
 package io.github.sudosz.azarakhsh.wear
 
+internal const val WEAR_DATA_PATH = "/azarakhsh/summary"
+internal const val WEAR_SUMMARY_LIMIT = 256
+
 enum class WearLanguage(val code: String) {
     FA("FA"),
     EN("EN"),
@@ -98,6 +101,118 @@ data class WatchState(
             !newer.hasMessage -> this
             !hasMessage || newer.timestamp >= timestamp -> newer
             else -> this
+        }
+}
+
+internal fun isExactWearPath(path: String?): Boolean = path == WEAR_DATA_PATH
+
+/**
+ * Validates the untrusted Wear Data Layer boundary. Only a positive timestamp, bounded summary text
+ * and a plan already validated by [WearReminderPlan.fromPayload] are accepted. Callers rely on the
+ * Play Services Data Layer's package/signature isolation rather than sender node guesses.
+ */
+internal fun validateWearState(
+    timestamp: Long,
+    summary: String?,
+    plan: WearReminderPlan,
+): WatchState? {
+    if (timestamp <= 0L) return null
+    val text = summary ?: ""
+    if (text.length > WEAR_SUMMARY_LIMIT) return null
+    return WatchState(summary = text, timestamp = timestamp, plan = plan)
+}
+
+/**
+ * Returns whether a Data Layer payload may replace the process-memory summary/cleared display.
+ * Equal timestamps repopulate memory only after a fresh process starts (memory empty); replays
+ * never replace an already displayed summary or cleared state.
+ */
+internal fun acceptWearDisplay(
+    memoryTimestamp: Long,
+    persistedTimestamp: Long,
+    incoming: WatchState,
+): Boolean {
+    if (!incoming.hasMessage) return false
+    val ordered = maxOf(memoryTimestamp, persistedTimestamp)
+    if (incoming.timestamp > ordered) return true
+    return incoming.timestamp == ordered && memoryTimestamp <= 0L
+}
+
+/**
+ * What the watch may persist: an ordering timestamp and a validated reminder plan. Summaries are
+ * deliberately absent because they are displayed from process memory only, never written to disk.
+ */
+internal data class WearPersistedState(
+    val timestamp: Long = 0L,
+    val plan: WearReminderPlan = WearReminderPlan.DISABLED,
+)
+
+internal object WearPersistencePolicy {
+    /**
+     * Legacy/preference read policy: without watch opt-in any stored plan is ignored and wiped by
+     * the caller; summaries are never part of persisted state.
+     */
+    fun read(
+        consent: Boolean,
+        timestamp: Long,
+        storedPlan: WearReminderPlan?,
+    ): WearPersistedState {
+        val validTimestamp = if (timestamp > 0L) timestamp else 0L
+        if (!consent || validTimestamp <= 0L) return WearPersistedState(validTimestamp)
+        return WearPersistedState(validTimestamp, storedPlan ?: WearReminderPlan.DISABLED)
+    }
+
+    /**
+     * Plain Data Layer events are strictly ordered and persisted only after watch opt-in. Equal or
+     * older payloads are rejected so redelivery cannot restore consumed reminders or overwrite a
+     * cleared tombstone.
+     */
+    fun apply(
+        current: WearPersistedState,
+        consent: Boolean,
+        incoming: WatchState,
+    ): WearPersistedState? {
+        if (!consent || !incoming.hasMessage) return null
+        if (incoming.timestamp <= 0L) return null
+        if (current.timestamp > 0L && incoming.timestamp <= current.timestamp) return null
+        return WearPersistedState(
+            timestamp = incoming.timestamp,
+            plan = if (incoming.plan.enabled) incoming.plan else WearReminderPlan.DISABLED,
+        )
+    }
+
+    /**
+     * Explicit consent enable reloads the authoritative latest Data Layer item: equal to a
+     * revocation tombstone is allowed so a still-current plan can be restored, but older payloads
+     * remain rejected. Without consent nothing is restored.
+     */
+    fun restoreLatestOnConsent(
+        current: WearPersistedState,
+        consent: Boolean,
+        latest: WatchState,
+    ): WearPersistedState? {
+        if (!consent || !latest.hasMessage || latest.timestamp <= 0L) return null
+        if (current.timestamp > 0L && latest.timestamp < current.timestamp) return null
+        return WearPersistedState(
+            timestamp = latest.timestamp,
+            plan = if (latest.plan.enabled) latest.plan else WearReminderPlan.DISABLED,
+        )
+    }
+
+    /** Revocation wipes the plan while retaining only the ordering timestamp tombstone. */
+    fun revocation(current: WearPersistedState): WearPersistedState =
+        if (current.timestamp > 0L) {
+            WearPersistedState(current.timestamp, WearReminderPlan.DISABLED)
+        } else {
+            WearPersistedState()
+        }
+
+    /** Phone deletion clears the plan but keeps its timestamp tombstone against older replays. */
+    fun cleared(current: WearPersistedState): WearPersistedState =
+        if (current.timestamp > 0L) {
+            WearPersistedState(current.timestamp, WearReminderPlan.DISABLED)
+        } else {
+            WearPersistedState()
         }
 }
 

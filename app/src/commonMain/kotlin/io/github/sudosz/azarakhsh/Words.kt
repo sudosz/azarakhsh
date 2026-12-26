@@ -380,8 +380,8 @@ internal class Words(val language: Language) {
     val watchRemindersNote
         get() =
             choose(
-                "فقط زمان‌های یادآوری آینده را به ساعت Wear OS جفت‌شده می‌فرستد تا ساعت بدون نام یا شناسه و بدون گوشی، یادآوری محلی نشان دهد. یادآوری‌های گوشی باید روشن بمانند و ساعت باید اجازهٔ اعلان بدهد. در حالت مستقل، اگر اعلان‌های گوشی هم به ساعت برسند، ممکن است هر یادآوری دو بار دیده شود.",
-                "Sends only future reminder times to your paired Wear OS watch so it can alert locally offline, without names or IDs. Keep phone reminders on and allow notifications on the watch. Independent alerts can appear twice if phone notifications are also mirrored to the watch.",
-                "Yalnızca gelecekteki hatırlatma zamanlarını eşleştirilmiş Wear OS saatinize gönderir; saat ad veya kimlik olmadan çevrimdışı yerel uyarı verebilir. Telefon hatırlatıcıları açık kalmalı ve saatte bildirimlere izin verilmelidir. Telefon bildirimleri de saate yansıtılıyorsa bağımsız uyarılar iki kez görünebilir.",
+                "خلاصهٔ محلی برنامه را با شمارهٔ عمومی خانه‌ها و زمان‌های یادآوری آینده به ساعت Wear OS جفت‌شده می‌فرستد تا ساعت بدون گوشی و بدون نام یا شناسه، یادآوری محلی نشان دهد. یادآوری‌های گوشی باید روشن بمانند و ساعت باید اجازهٔ اعلان بدهد. در حالت مستقل، اگر اعلان‌های گوشی هم به ساعت برسند، ممکن است هر یادآوری دو بار دیده شود.",
+                "Shares a localized schedule summary with generic home numbers and future reminder times to your paired Wear OS watch so it can alert locally offline, without names or IDs. Keep phone reminders on and allow notifications on the watch. Independent alerts can appear twice if phone notifications are also mirrored to the watch.",
+                "Yerelleştirilmiş program özetini (genel numaralı evler) ve gelecekteki hatırlatma zamanlarını eşleştirilmiş Wear OS saatinize gönderir; saat ad veya kimlik olmadan çevrimdışı yerel uyarı verebilir. Telefon hatırlatıcıları açık kalmalı ve saatte bildirimlere izin verilmelidir. Telefon bildirimleri de saate yansıtılıyorsa bağımsız uyarılar iki kez görünebilir.",
             )
 }

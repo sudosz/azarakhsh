@@ -5,9 +5,11 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 
 /**
- * Publishes the localized, already-redacted watch summary and, only after explicit phone opt-in, a
- * bounded list of future reminder times and generic kinds on the same Data Layer item. No names,
- * account tokens, bill IDs, provider IDs or other saved household fields are added.
+ * Publishes the localized, privacy-reduced watch summary (generic numbered homes only when multiple
+ * homes exist) and, only after explicit phone opt-in, a bounded list of future reminder times and
+ * generic kinds on the same Data Layer item. No saved home names, account tokens, bill IDs,
+ * provider IDs or other saved household fields are added. The watch keeps the summary in memory
+ * only and persists a reminder plan only after its own explicit opt-in.
  */
 internal object WearPublisher {
     private const val PATH = "/azarakhsh/summary"

@@ -8,8 +8,14 @@ import com.google.android.gms.wearable.DataItemBuffer
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
 
+/**
+ * Parses Wear Data Layer items as untrusted input. Only the exact shared path, a positive
+ * timestamp, bounded summary text and a strictly validated reminder plan are accepted. Play
+ * Services scope Data Layer items to the same app package/signature; no sender node identity is
+ * assumed or guessed here.
+ */
 internal object WearData {
-    const val PATH = "/azarakhsh/summary"
+    const val PATH = WEAR_DATA_PATH
     private const val KEY_SUMMARY = "summary"
     private const val KEY_TIMESTAMP = "timestamp"
     private const val KEY_REMINDER_VERSION = "reminderVersion"
@@ -20,62 +26,51 @@ internal object WearData {
     private const val KEY_REMINDER_KINDS = "reminderKinds"
 
     fun fromItem(item: DataItem): WatchState? = runCatching {
+        if (!isExactWearPath(item.uri.path)) return@runCatching null
         val map = DataMapItem.fromDataItem(item).dataMap
         val timestamp = if (map.containsKey(KEY_TIMESTAMP)) map.getLong(KEY_TIMESTAMP) else 0L
-        if (timestamp <= 0L) {
-            null
-        } else {
-            WatchState(
-                summary = map.getString(KEY_SUMMARY) ?: "",
-                timestamp = timestamp,
-                plan = parsePlan(map),
-            )
-        }
+        val summary = if (map.containsKey(KEY_SUMMARY)) map.getString(KEY_SUMMARY) else ""
+        validateWearState(timestamp, summary, parsePlan(map))
     }
         .getOrNull()
 
     private fun parsePlan(map: DataMap): WearReminderPlan {
         if (!map.containsKey(KEY_REMINDER_VERSION)) return WearReminderPlan.DISABLED
-        return runCatching {
-                val version = map.getInt(KEY_REMINDER_VERSION)
-                val enabled =
-                    map.containsKey(KEY_REMINDER_ENABLED) && map.getBoolean(KEY_REMINDER_ENABLED)
-                val language =
-                    if (map.containsKey(KEY_REMINDER_LANGUAGE)) {
-                        map.getString(KEY_REMINDER_LANGUAGE)
-                    } else {
-                        null
-                    }
-                val sample =
-                    map.containsKey(KEY_REMINDER_SAMPLE) && map.getBoolean(KEY_REMINDER_SAMPLE)
-                val times =
-                    if (map.containsKey(KEY_REMINDER_TIMES)) {
-                        map.getLongArray(KEY_REMINDER_TIMES)
-                    } else {
-                        null
-                    }
-                val kinds =
-                    if (map.containsKey(KEY_REMINDER_KINDS)) {
-                        map.getIntegerArrayList(KEY_REMINDER_KINDS)?.toList()
-                    } else {
-                        null
-                    }
-                WearReminderPlan.fromPayload(
-                    version = version,
-                    enabled = enabled,
-                    language = language,
-                    sample = sample,
-                    times = times,
-                    kinds = kinds,
-                ) ?: WearReminderPlan.DISABLED
+        val version = map.getInt(KEY_REMINDER_VERSION)
+        val enabled = map.containsKey(KEY_REMINDER_ENABLED) && map.getBoolean(KEY_REMINDER_ENABLED)
+        val language =
+            if (map.containsKey(KEY_REMINDER_LANGUAGE)) {
+                map.getString(KEY_REMINDER_LANGUAGE)
+            } else {
+                null
             }
-            .getOrDefault(WearReminderPlan.DISABLED)
+        val sample = map.containsKey(KEY_REMINDER_SAMPLE) && map.getBoolean(KEY_REMINDER_SAMPLE)
+        val times =
+            if (map.containsKey(KEY_REMINDER_TIMES)) {
+                map.getLongArray(KEY_REMINDER_TIMES)
+            } else {
+                null
+            }
+        val kinds =
+            if (map.containsKey(KEY_REMINDER_KINDS)) {
+                map.getIntegerArrayList(KEY_REMINDER_KINDS)?.toList()
+            } else {
+                null
+            }
+        return WearReminderPlan.fromPayload(
+            version = version,
+            enabled = enabled,
+            language = language,
+            sample = sample,
+            times = times,
+            kinds = kinds,
+        ) ?: throw IllegalArgumentException("Invalid watch reminder plan")
     }
 
     fun newest(items: DataItemBuffer): WatchState? {
         var newest: WatchState? = null
         for (item in items) {
-            if (item.uri.path != PATH) continue
+            if (!isExactWearPath(item.uri.path)) continue
             val state = fromItem(item) ?: continue
             if (newest == null || state.timestamp > newest.timestamp) newest = state
         }
@@ -87,7 +82,7 @@ internal object WearData {
         var deleted = false
         for (event in events) {
             val item = event.dataItem ?: continue
-            if (item.uri.path != PATH) continue
+            if (!isExactWearPath(item.uri.path)) continue
             when (event.type) {
                 DataEvent.TYPE_CHANGED -> {
                     val state = fromItem(item) ?: continue
