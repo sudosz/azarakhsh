@@ -1,13 +1,26 @@
 package io.github.sudosz.azarakhsh
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class MultiHomeTest {
     private class Device : Platform {
@@ -317,6 +330,145 @@ class MultiHomeTest {
         assertEquals(FetchIssue.PARTIAL, again.issue)
         assertEquals(0, device.changes)
     }
+
+    @Test
+    fun partialMixedResponseKeepsCachedReminderUntilCompleteUnplannedResponseRestoresFresh() =
+        runTest {
+            val device = Device()
+            val initialDay = tehranDate(nowMs())
+            val cachedOutage =
+                Outage(
+                    "cached",
+                    dayStart(initialDay.plus(2, DateTimeUnit.DAY)) + 13 * HOUR,
+                    dayStart(initialDay.plus(2, DateTimeUnit.DAY)) + 15 * HOUR,
+                )
+            val cachedSchedule =
+                Schedule(
+                    1,
+                    nowMs() - 30 * MINUTE,
+                    dayStart(initialDay),
+                    dayStart(initialDay.plus(6, DateTimeUnit.DAY)),
+                    listOf(cachedOutage),
+                )
+            save(
+                device,
+                Household(
+                    places =
+                        listOf(
+                            Place(
+                                Feed(cachedSchedule, SyncStatus.FRESH),
+                                account = Account("t", BILL_A),
+                                lastBackgroundSync = 555L,
+                                name = "Villa",
+                            ),
+                        ),
+                    notify = true,
+                ),
+            )
+            val cachedAlertId = "0-${cachedOutage.id}:${cachedOutage.start}:${cachedOutage.end}:30"
+            assertEquals(
+                cachedOutage.start - 30 * MINUTE,
+                device.alerts.single { it.id == cachedAlertId }.at,
+            )
+
+            val requests = mutableListOf<JsonObject>()
+            HttpClient(
+                    MockEngine { request ->
+                        assertEquals(HttpMethod.Post, request.method)
+                        assertEquals(
+                            "https://uiapi.saapa.ir/api/ebills/PlannedBlackoutsReport",
+                            request.url.toString(),
+                        )
+                        assertEquals("Bearer t", request.headers[HttpHeaders.Authorization])
+                        val payload =
+                            Json.parseToJsonElement(request.body.toByteArray().decodeToString())
+                                .jsonObject
+                        requests += payload
+                        assertEquals(BILL_A, payload.getValue("bill_id").jsonPrimitive.content)
+                        val date = payload.getValue("to_date").jsonPrimitive.content
+                        when (requests.size) {
+                            1 ->
+                                respond(
+                                    """{"status":200,"data":[
+                                        {"is_planned":false,"outage_number":7,"outage_date":"$date","outage_start_time":"13:00","outage_stop_time":"15:00"},
+                                        {"is_planned":true,"outage_number":8,"outage_date":"$date","outage_start_time":"bad","outage_stop_time":"15:00"}
+                                    ]}""",
+                                )
+                            else ->
+                                respond(
+                                    """{"status":200,"data":[
+                                        {"is_planned":false,"outage_number":9,"outage_date":"$date","outage_start_time":"10:00","outage_stop_time":"12:00"}
+                                    ]}""",
+                                )
+                        }
+                    },
+                )
+                .use { client ->
+                    val service = Provider(client)
+                    syncWith(device, service, background = true)
+
+                    val partial = load(device).places.single()
+                    assertEquals(SyncStatus.STALE, partial.feed.status)
+                    assertEquals(FetchIssue.PARTIAL, partial.issue)
+                    assertEquals(555L, partial.lastBackgroundSync)
+                    val partialSchedule = assertNotNull(partial.feed.schedule)
+                    assertEquals(2, partialSchedule.outages.size)
+                    assertTrue(cachedOutage in partialSchedule.outages)
+                    val partialOutage = partialSchedule.outages.single { it.id != cachedOutage.id }
+                    assertTrue(partialOutage.id.endsWith("-7"))
+                    assertEquals(0, device.changes)
+                    val partialAlerts = device.alerts
+                    assertEquals(4, partialAlerts.size)
+                    assertTrue(
+                        partialAlerts.any {
+                            it.id == cachedAlertId && it.at == cachedOutage.start - 30 * MINUTE
+                        },
+                    )
+                    assertTrue(
+                        partialAlerts.any {
+                            it.id ==
+                                "0-${partialOutage.id}:${partialOutage.start}:${partialOutage.end}:5"
+                        },
+                    )
+
+                    syncWith(device, service, background = true)
+
+                    val fresh = load(device).places.single()
+                    assertEquals(SyncStatus.FRESH, fresh.feed.status)
+                    assertNull(fresh.issue)
+                    val freshSchedule = assertNotNull(fresh.feed.schedule)
+                    val freshOutage = freshSchedule.outages.single()
+                    assertTrue(freshOutage.id.endsWith("-9"))
+                    val freshStamp = assertNotNull(fresh.lastBackgroundSync)
+                    assertEquals(freshSchedule.checkedAt, freshStamp)
+                    assertNotEquals(555L, freshStamp)
+                    assertEquals(1, device.changes)
+                    val freshAlerts = device.alerts
+                    assertEquals(
+                        listOf(
+                            "0-${freshOutage.id}:${freshOutage.start}:${freshOutage.end}:30",
+                            "0-${freshOutage.id}:${freshOutage.start}:${freshOutage.end}:5",
+                        ),
+                        freshAlerts.map { it.id },
+                    )
+                    assertEquals(
+                        listOf(
+                            freshOutage.start - 30 * MINUTE,
+                            freshOutage.start - 5 * MINUTE,
+                        ),
+                        freshAlerts.map { it.at },
+                    )
+                    assertTrue(freshAlerts.none { it.id == cachedAlertId })
+                    assertTrue(freshAlerts.none { it.id.contains("-7:") })
+                }
+            assertEquals(2, requests.size)
+            assertTrue(
+                requests.all {
+                    it.getValue("from_date").jsonPrimitive.content.isNotBlank() &&
+                        it.getValue("to_date").jsonPrimitive.content.isNotBlank()
+                },
+            )
+        }
 
     @Test
     fun onlyBillRetrySkipsOtherHomesAndExpiryKeepsBillId() = runTest {
