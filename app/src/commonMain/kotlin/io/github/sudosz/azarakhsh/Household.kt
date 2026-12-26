@@ -131,6 +131,7 @@ internal data class Place(
     val history: List<OutageHistoryEntry> = emptyList(),
     val chargingLossClue: Boolean = false,
     val taskerEvent: Boolean = false,
+    val integrations: IntegrationSettings = IntegrationSettings(),
     val finalEscalation: Boolean = false,
     val finalAlarm: Boolean = false,
     val calendarSync: Boolean = false,
@@ -413,6 +414,8 @@ internal suspend fun syncWithFetcher(
             place.copy(
                 feed = feed,
                 account = remainingAccount,
+                integrations =
+                    if (remainingAccount == null) IntegrationSettings() else place.integrations,
                 billId = account.bill,
                 issue = issue,
                 lastBackgroundSync = backgroundStamp,

@@ -113,7 +113,7 @@ internal object Notifications {
         }
             .isSuccess
         if (posted) {
-            notifyTaskerAfterPost(context, alert, source, selectedChannel)
+            routeAfterPost(context, alert, source, selectedChannel)
             escalation?.let { plan ->
                 plan.state?.let { state ->
                     runCatching { ReadyAckStore.reconcile(context, state, now, plan.ackToConsume) }
@@ -246,8 +246,8 @@ internal object Notifications {
             .fold({ CHANNEL_REMINDERS_FINAL }, { null })
     }
 
-    /** Best-effort local automation only after the reminder notification actually posted. */
-    private fun notifyTaskerAfterPost(
+    /** Route opt-in integrations only after Android accepted the notification submission. */
+    private fun routeAfterPost(
         context: Context,
         alert: Alert,
         source: TaskerPostSource,
@@ -257,6 +257,15 @@ internal object Notifications {
             val channelStatus = selectedChannelStatus(context, channelId)
             val platform = AndroidPlatform(context)
             val state = load(platform)
+            if (
+                BuildConfig.BUILD_TYPE != "acceptance" &&
+                    platform.canConnect &&
+                    source == TaskerPostSource.SCHEDULED_REMINDER &&
+                    channelStatus == TaskerChannelStatus.ALLOWED &&
+                    state.places.any { it.integrations.anyEnabled }
+            ) {
+                enqueueIntegration(context, alert)
+            }
             platform.routeTaskerEvent(
                 state = state,
                 alert = alert,

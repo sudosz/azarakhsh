@@ -11,6 +11,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val householdWriteLock = Any()
 
 class AndroidPlatform(
     context: Context,
@@ -142,11 +146,22 @@ class AndroidPlatform(
 
     override fun save(value: String) {
         val sealed = checkNotNull(SecureStateStore.seal(value))
-        prefs.edit { putString(AndroidPrefs.KEY_STATE, sealed) }
+        synchronized(householdWriteLock) {
+            prefs.edit { putString(AndroidPrefs.KEY_STATE, sealed) }
+        }
         BackgroundRefresh.setEnabled(appContext, connected(this))
         WearPublisher.publish(appContext, this)
         runCatching { HomeWidgets.refreshAll(appContext, value) }
     }
+
+    // A background simulation must never restore a disconnected account or undo a newer edit.
+    internal fun saveSandboxIfCurrent(expected: Household, updated: Household): Boolean =
+        synchronized(householdWriteLock) {
+            if (load(this) != expected) return@synchronized false
+            val sealed =
+                SecureStateStore.seal(Json.encodeToString(updated)) ?: return@synchronized false
+            prefs.edit().putString(AndroidPrefs.KEY_STATE, sealed).commit()
+        }
 
     override fun schedule(alerts: List<Alert>) {
         AlarmScheduler.schedule(appContext, alerts)

@@ -315,6 +315,9 @@ internal fun Reminders(
             }
         }
     }
+    if (platform.taskerEventSupported && !state.demo && place.account != null) {
+        IntegrationPanel(w, state, index, update)
+    }
     if (platform.taskerEventSupported && !state.demo && !state.offline && place.account != null) {
         Panel {
             Toggle(w.taskerEventTitle, place.taskerEvent, w.taskerEventNote) { on ->
