@@ -745,6 +745,9 @@ class FakeAdbCase(unittest.TestCase):
             ).exists()
         )
         fixture = fixture_path.read_text(encoding="utf-8")
+        # The real receiver and the fake driver must use the same timed-entry schema.
+        for field in ("planned", "queued"):
+            self.assertIn(f'{field}.put(JSONObject().put("at", alert.at))', fixture)
         for token in (
             'BuildConfig.BUILD_TYPE == "acceptance"',
             "BuildConfig.APPLICATION_ID == ACCEPTANCE_PACKAGE",

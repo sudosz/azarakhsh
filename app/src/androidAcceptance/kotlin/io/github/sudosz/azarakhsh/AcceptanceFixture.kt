@@ -232,7 +232,7 @@ class AcceptanceFixtureReceiver : BroadcastReceiver() {
         AlarmStore.load(context).forEach { alert -> queued.put(JSONObject().put("at", alert.at)) }
         val planned = JSONArray()
         if (state != null && state.notify) {
-            state.alerts(now).forEach { alert -> planned.put(alert.at) }
+            state.alerts(now).forEach { alert -> planned.put(JSONObject().put("at", alert.at)) }
         }
         return JSONObject()
             .put("ok", true)
