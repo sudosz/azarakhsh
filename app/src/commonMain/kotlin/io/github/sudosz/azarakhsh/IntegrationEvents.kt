@@ -434,6 +434,10 @@ internal fun buildTelegramSandboxPayload(language: Language, reminder: Reminder)
         .toString()
 }
 
+/** Account uses reference identity; compare the persisted snapshot, not deserialized objects. */
+internal fun Household.matchesSandboxSnapshot(current: Household): Boolean =
+    Json.encodeToString(this) == Json.encodeToString(current)
+
 /**
  * Re-reads sealed household state immediately before recording a local Telegram sandbox result
  * and/or sending the single fixed generic Home Assistant webhook event. When [binding] is supplied,

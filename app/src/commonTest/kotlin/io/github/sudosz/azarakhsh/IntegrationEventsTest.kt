@@ -209,20 +209,15 @@ class IntegrationEventsTest {
         assertEquals("", cleared.places[0].integrations.webhookUrl)
         assertFalse(cleared.places[0].integrations.homeAssistantWebhook)
 
-        assertSame(initial, initial.copy(demo = true).withTelegramSandbox(0, true))
-        assertSame(initial, initial.copy(offline = true).withTelegramSandbox(0, true))
-        assertSame(
-            initial,
-            initial.copy(places = listOf(place(account = null))).withTelegramSandbox(0, true),
-        )
-        assertSame(withUrl, withUrl.copy(demo = true).withHomeAssistantWebhook(0, true))
-        assertSame(withUrl, withUrl.copy(offline = true).withHomeAssistantWebhook(0, true))
-        assertSame(
-            withUrl,
-            withUrl
-                .copy(places = listOf(withUrl.places[0].copy(account = null)))
-                .withHomeAssistantWebhook(0, true),
-        )
+        for (blocked in
+            listOf(
+                withUrl.copy(demo = true),
+                withUrl.copy(offline = true),
+                withUrl.copy(places = listOf(withUrl.places[0].copy(account = null))),
+            )) {
+            assertSame(blocked, blocked.withTelegramSandbox(0, true))
+            assertSame(blocked, blocked.withHomeAssistantWebhook(0, true))
+        }
         assertFalse(
             armed
                 .copy(demo = true)
@@ -646,7 +641,10 @@ class IntegrationEventsTest {
             )
         assertFalse(concurrentOutcome.sandboxRecorded)
         assertNull(concurrentOutcome.webhookResult)
-        assertEquals(state, capturedExpected)
+        val snapshot = assertNotNull(capturedExpected)
+        assertTrue(state.matchesSandboxSnapshot(snapshot))
+        assertFalse(snapshot.matchesSandboxSnapshot(concurrentPlatform.loaded()))
+        assertFalse(snapshot.matchesSandboxSnapshot(state.copy(places = emptyList())))
         assertNotNull(capturedUpdated?.places?.single()?.integrations?.lastSandboxPayload)
         assertFalse(concurrentPlatform.loaded().places.single().integrations.homeAssistantWebhook)
         assertEquals(0, concurrentWebhook.urls.size)

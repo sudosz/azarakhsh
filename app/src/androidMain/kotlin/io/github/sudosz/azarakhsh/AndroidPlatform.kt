@@ -157,7 +157,7 @@ class AndroidPlatform(
     // A background simulation must never restore a disconnected account or undo a newer edit.
     internal fun saveSandboxIfCurrent(expected: Household, updated: Household): Boolean =
         synchronized(householdWriteLock) {
-            if (load(this) != expected) return@synchronized false
+            if (!expected.matchesSandboxSnapshot(load(this))) return@synchronized false
             val sealed =
                 SecureStateStore.seal(Json.encodeToString(updated)) ?: return@synchronized false
             prefs.edit().putString(AndroidPrefs.KEY_STATE, sealed).commit()
