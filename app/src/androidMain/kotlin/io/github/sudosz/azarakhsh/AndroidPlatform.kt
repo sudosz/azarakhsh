@@ -55,6 +55,9 @@ class AndroidPlatform(
     override val familyShareSupported: Boolean
         get() = activity != null
 
+    override val telegramSendSupported: Boolean
+        get() = canConnect
+
     override fun sharePlainText(subject: String, text: String): Boolean {
         val host = activity ?: return false
         val send =

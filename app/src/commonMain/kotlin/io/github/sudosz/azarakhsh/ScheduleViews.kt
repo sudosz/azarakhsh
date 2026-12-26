@@ -3,6 +3,7 @@ package io.github.sudosz.azarakhsh
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -12,6 +13,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.*
 import io.github.sudosz.azarakhsh.resources.*
 import kotlinx.coroutines.CancellationException
@@ -312,6 +317,14 @@ internal fun CalendarPage(
     if (platform.familyShareSupported) {
         FamilyShare(w, platform, state, index, now)
     }
+    if (
+        platform.telegramSendSupported &&
+            !state.demo &&
+            !state.offline &&
+            state.places.getOrNull(index)?.account != null
+    ) {
+        TelegramSend(w, platform, state, index, now)
+    }
     Text("Asia/Tehran", color = colors.onSurfaceVariant, fontSize = 13.sp)
 }
 
@@ -470,6 +483,232 @@ private fun FamilyShare(
                 },
                 dismissButton = {
                     TextButton(onClick = { dismiss() }) { Text(w.cancel) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelegramSend(
+    w: Words,
+    platform: Platform,
+    state: Household,
+    index: Int,
+    now: Long,
+) {
+    val place = state.places.getOrNull(index) ?: return
+    key(index, place.billId) {
+        val available =
+            remember(state, index, now) {
+                state.familyShareSnapshot(index, now) != null
+            }
+        var preview by remember { mutableStateOf<FamilyShareSnapshot?>(null) }
+        // Raw credentials stay in transient dialog state only; never filtered or saved.
+        var draft by remember { mutableStateOf(TelegramDraft()) }
+        var sending by remember { mutableStateOf(false) }
+        var sendJob by remember { mutableStateOf<Job?>(null) }
+        var generation by remember { mutableIntStateOf(0) }
+        var changed by remember { mutableStateOf(false) }
+        var invalid by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        var unavailable by remember { mutableStateOf(false) }
+        var sent by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        fun clearDialog() {
+            generation++
+            sendJob?.cancel()
+            sendJob = null
+            sending = false
+            draft = TelegramDraft()
+            preview = null
+            changed = false
+            invalid = false
+            failed = false
+        }
+        LaunchedEffect(available) {
+            if (available) unavailable = false
+        }
+        Panel {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(w.telegramTitle, fontWeight = FontWeight.Bold)
+                Text(w.telegramNote, color = colors.onSurfaceVariant, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = {
+                        val snapshot = runCatching {
+                            state.familyShareSnapshot(index, nowMs())
+                        }
+                            .getOrNull()
+                        clearDialog()
+                        sent = false
+                        if (snapshot == null) {
+                            unavailable = true
+                        } else {
+                            draft = TelegramDraft()
+                            preview = snapshot
+                            unavailable = false
+                        }
+                    },
+                    enabled = available && !sending,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(w.telegramAction, fontSize = 13.sp)
+                }
+                when {
+                    sent -> Text(w.telegramSent, color = colors.primary, fontSize = 12.sp)
+                    unavailable || !available ->
+                        Text(
+                            w.telegramUnavailable,
+                            color = if (unavailable) colors.error else colors.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        )
+                }
+            }
+        }
+        val current = preview
+        if (current != null) {
+            val invalidInput =
+                (draft.token.isNotEmpty() && !draft.tokenValid) ||
+                    (draft.chatId.isNotEmpty() && !draft.chatIdValid)
+            AlertDialog(
+                onDismissRequest = { if (!sending) clearDialog() },
+                title = { Text(w.telegramTitle) },
+                text = {
+                    Column(
+                        Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (changed) {
+                            Text(w.telegramChanged, color = colors.primary, fontSize = 12.sp)
+                        }
+                        Text(w.telegramPreview, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(current.text, fontSize = 13.sp)
+                        OutlinedTextField(
+                            value = draft.token,
+                            onValueChange = { input ->
+                                draft = draft.editToken(input)
+                                invalid = false
+                                failed = false
+                            },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(w.telegramToken, fontSize = 12.sp) },
+                            maxLines = 3,
+                            isError = draft.token.isNotEmpty() && !draft.tokenValid,
+                            enabled = !sending,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                        )
+                        OutlinedTextField(
+                            value = draft.chatId,
+                            onValueChange = { input ->
+                                draft = draft.editChatId(input)
+                                invalid = false
+                                failed = false
+                            },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(w.telegramChatId, fontSize = 12.sp) },
+                            maxLines = 3,
+                            isError = draft.chatId.isNotEmpty() && !draft.chatIdValid,
+                            enabled = !sending,
+                            visualTransformation = VisualTransformation.None,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                            textStyle =
+                                MaterialTheme.typography.bodyLarge.copy(
+                                    textDirection = TextDirection.Ltr,
+                                ),
+                        )
+                        if (draft.chatIdValid) {
+                            Text(
+                                w.telegramRecipientLabel(draft.chatId),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (invalid || invalidInput) {
+                            Text(w.telegramInvalid, color = colors.error, fontSize = 12.sp)
+                        }
+                        if (failed) {
+                            Text(w.telegramFailed, color = colors.error, fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (sending) return@Button
+                            val request = preview ?: return@Button
+                            val requested = draft
+                            if (!requested.canSend) {
+                                invalid = true
+                                failed = false
+                                return@Button
+                            }
+                            invalid = false
+                            failed = false
+                            changed = false
+                            val ticket = ++generation
+                            sending = true
+                            sendJob?.cancel()
+                            sendJob = scope.launch {
+                                val outcome =
+                                    try {
+                                        sendTelegramDraft(
+                                            platform,
+                                            telegramBot,
+                                            request,
+                                            index,
+                                            requested,
+                                            nowMs(),
+                                        )
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        TelegramSendOutcome.Failed
+                                    }
+                                if (!isActive || ticket != generation) return@launch
+                                sending = false
+                                sendJob = null
+                                when (outcome) {
+                                    TelegramSendOutcome.Sent -> {
+                                        sent = true
+                                        unavailable = false
+                                        clearDialog()
+                                    }
+                                    TelegramSendOutcome.Unavailable -> {
+                                        clearDialog()
+                                        unavailable = true
+                                    }
+                                    TelegramSendOutcome.InvalidInput -> {
+                                        invalid = true
+                                    }
+                                    TelegramSendOutcome.Failed -> {
+                                        failed = true
+                                    }
+                                    is TelegramSendOutcome.Changed -> {
+                                        preview = outcome.snapshot
+                                        changed = true
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !sending && draft.canSend,
+                    ) {
+                        if (sending) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(w.telegramSend)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { clearDialog() }, enabled = !sending) {
+                        Text(w.cancel)
+                    }
                 },
             )
         }

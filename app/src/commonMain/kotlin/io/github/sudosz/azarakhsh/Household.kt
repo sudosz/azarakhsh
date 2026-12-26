@@ -60,6 +60,9 @@ interface Platform {
 
     fun sharePlainText(subject: String, text: String): Boolean = false
 
+    val telegramSendSupported: Boolean
+        get() = false
+
     val approximate: Boolean
         get() = false
 }
