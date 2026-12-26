@@ -206,26 +206,10 @@ internal fun Reminders(
     update: (Household) -> Unit,
 ) {
     val place = state.places[index]
-    val next = place.feed.schedule?.outages?.filter { it.start > now }?.minByOrNull { it.start }
     Heading(w.reminderTitle.replace("{0}", place.label(w, index)))
     if (state.demo) Text(w.demoWarning, color = colors.primary)
     Text(w.prompt)
-    Panel {
-        listOf(60, 30, 15, 5).forEach { minutes ->
-            val time = next?.let { w.time(it.start - minutes * 60000L) }
-            Toggle(w.before.replace("{0}", w.num(minutes)), minutes in place.offsets, time) { on ->
-                val offsets = if (on) place.offsets + minutes else place.offsets - minutes
-                update(
-                    state.copy(
-                        places =
-                            state.places.toMutableList().apply {
-                                set(index, place.copy(offsets = offsets))
-                            },
-                    ),
-                )
-            }
-        }
-    }
+    ReminderTimes(w, state, index, update)
     if (!platform.notificationsSupported) {
         Text(w.unsupported)
         return
@@ -254,6 +238,7 @@ internal fun Reminders(
         }
         OutlinedButton({ platform.test(w.app, w.testBody) }) { Text(w.test) }
     }
+    ReminderHealth(w, platform, state, index, now)
 }
 
 @Composable
