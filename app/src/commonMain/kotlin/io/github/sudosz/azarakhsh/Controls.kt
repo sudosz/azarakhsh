@@ -272,6 +272,23 @@ internal fun Reminders(
                 update(state.withCountdown(index, on))
             }
         }
+        Panel {
+            Toggle(
+                w.windowCountdownTitle,
+                place.showWindowCountdown,
+                w.windowCountdownNote,
+            ) { on ->
+                update(state.withWindowCountdown(index, on))
+            }
+            if (place.showWindowCountdown && 0 !in place.offsets) {
+                Text(
+                    w.windowCountdownNeedsZero,
+                    color = colors.error,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                )
+            }
+        }
     }
     if (platform.reminderSnoozeSupported) {
         Panel {

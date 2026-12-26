@@ -116,6 +116,7 @@ internal data class Place(
     val pausedUntil: Long? = null,
     val reminderStyle: ReminderStyle = ReminderStyle.NORMAL,
     val showCountdown: Boolean = false,
+    val showWindowCountdown: Boolean = false,
     val allowSnooze: Boolean = false,
     val remindAtEnd: Boolean = false,
     val eveningBriefing: Boolean = false,
