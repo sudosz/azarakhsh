@@ -1,0 +1,89 @@
+name: Android Reminder Acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_level:
+        description: Disposable emulator API level
+        required: true
+        default: '35'
+        type: choice
+        options:
+          - '35'
+          - '34'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-acceptance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    name: Disposable Reminder Acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set Up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set Up Android SDK 35
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
+
+      - name: Build Acceptance APK
+        run: ./gradlew :app:assembleAcceptance --no-daemon --stacktrace
+
+      - name: Verify Isolated Acceptance APK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          apk="app/build/outputs/apk/acceptance/app-acceptance.apk"
+          test -f "$apk"
+          "$sdk/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/acceptance.cert"
+          "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/acceptance.manifest"
+          grep -F "package: name='io.github.sudosz.azarakhsh.acceptance'" "$RUNNER_TEMP/acceptance.manifest"
+          grep -F "application-debuggable" "$RUNNER_TEMP/acceptance.manifest"
+          grep -F "CN=Android Debug" "$RUNNER_TEMP/acceptance.cert"
+          for permission in android.permission.INTERNET android.permission.READ_CALENDAR android.permission.WRITE_CALENDAR; do
+            if grep -F "$permission" "$RUNNER_TEMP/acceptance.manifest"; then
+              echo "The acceptance test variant must not request $permission."
+              exit 1
+            fi
+          done
+          sha256sum "$apk"
+
+      - name: Enable Emulator Acceleration
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+
+      - name: Test Disposable Reminder Delivery
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ inputs.api_level }}
+          arch: x86_64
+          profile: pixel_6
+          emulator-port: 5554
+          disable-animations: true
+          script: python3 scripts/test_acceptance_reminders.py --serial emulator-5554 --apk app/build/outputs/apk/acceptance/app-acceptance.apk --evidence acceptance-evidence.json --commit "$GITHUB_SHA" --disposable-emulator
+
+      - name: Upload Sanitized Acceptance Evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-evidence-api-${{ inputs.api_level }}-${{ github.run_id }}
+          path: acceptance-evidence.json
+          if-no-files-found: warn
+          retention-days: 7

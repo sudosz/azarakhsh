@@ -22,6 +22,7 @@ kotlin {
     }
 
     sourceSets {
+        val androidAcceptance by creating { kotlin.srcDir("src/androidAcceptance/kotlin") }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation("io.ktor:ktor-client-core:3.1.3")
@@ -90,8 +91,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
+        create("acceptance") {
+            initWith(getByName("debug"))
+            isDebuggable = true
+            applicationIdSuffix = ".acceptance"
+            versionNameSuffix = "-acceptance"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "debug"
+        }
     }
     sourceSets["preview"].manifest.srcFile("src/androidPreview/AndroidManifest.xml")
+    sourceSets["acceptance"].manifest.srcFile("src/androidAcceptance/AndroidManifest.xml")
     packaging.resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1")
 }
 
