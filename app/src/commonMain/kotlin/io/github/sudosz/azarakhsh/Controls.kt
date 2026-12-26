@@ -273,6 +273,13 @@ internal fun Reminders(
             }
         }
     }
+    if (platform.batteryHintSupported) {
+        Panel {
+            Toggle(w.batteryHintTitle, place.batteryHint, w.batteryHintNote) { on ->
+                update(state.withBatteryHint(index, on))
+            }
+        }
+    }
     ReminderHealth(w, platform, state, index, now)
 }
 

@@ -38,6 +38,9 @@ interface Platform {
     val reminderSnoozeSupported: Boolean
         get() = false
 
+    val batteryHintSupported: Boolean
+        get() = false
+
     val approximate: Boolean
         get() = false
 }
@@ -62,6 +65,7 @@ internal data class Place(
     val remindAtEnd: Boolean = false,
     val eveningBriefing: Boolean = false,
     val detailedChangeNotices: Boolean = false,
+    val batteryHint: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {

@@ -51,6 +51,11 @@ internal object SnoozeScheduler {
                 state.reminderStyleForAlert(alert.id),
                 state.countdownTarget(alert, now),
                 snoozeLabel = null,
+                batteryHint = {
+                    state.batteryPreparationHint(alert, now) {
+                        BatteryStatus.read(appContext)
+                    }
+                },
             )
         }
     }

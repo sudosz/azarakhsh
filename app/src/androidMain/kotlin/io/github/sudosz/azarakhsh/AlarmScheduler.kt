@@ -13,6 +13,7 @@ internal data class DeliveredReminder(
     val style: ReminderStyle,
     val countdownTarget: Long?,
     val snoozeLabel: String?,
+    val batteryHint: () -> String?,
 )
 
 internal object AlarmScheduler {
@@ -60,6 +61,11 @@ internal object AlarmScheduler {
                 recovered?.reminderStyleForAlert(alert.id) ?: ReminderStyle.NORMAL,
                 recovered?.countdownTarget(alert, now),
                 snooze,
+                batteryHint = {
+                    recovered?.batteryPreparationHint(alert, now) {
+                        BatteryStatus.read(appContext)
+                    }
+                },
             )
         }
     }
@@ -89,6 +95,11 @@ internal object AlarmScheduler {
                         state.reminderStyleForAlert(alert.id),
                         state.countdownTarget(alert, now),
                         snooze,
+                        batteryHint = {
+                            state.batteryPreparationHint(alert, now) {
+                                BatteryStatus.read(appContext)
+                            }
+                        },
                     )
                 }
         }

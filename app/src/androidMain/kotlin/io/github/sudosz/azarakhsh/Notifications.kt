@@ -49,15 +49,18 @@ internal object Notifications {
         style: ReminderStyle,
         countdownTarget: Long? = null,
         snoozeLabel: String? = null,
+        batteryHint: (() -> String?)? = null,
     ) {
         if (!enabled(context)) return
         val channel = ensureChannel(context, style)
         val now = System.currentTimeMillis()
+        val hint = runCatching { batteryHint?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() }
+        val body = listOfNotNull(alert.body.takeIf { it.isNotBlank() }, hint).joinToString("\n")
         val notification =
             build(
                 context = context,
                 title = alert.title,
-                body = alert.body,
+                body = body,
                 whenMillis = alert.at,
                 requestCode = notificationId(alert.id),
                 style = style,
