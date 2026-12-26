@@ -32,6 +32,9 @@ interface Platform {
     val reminderStylesSupported: Boolean
         get() = false
 
+    val reminderCountdownSupported: Boolean
+        get() = false
+
     val approximate: Boolean
         get() = false
 }
@@ -51,6 +54,7 @@ internal data class Place(
     val quietEnd: Int? = null,
     val pausedUntil: Long? = null,
     val reminderStyle: ReminderStyle = ReminderStyle.NORMAL,
+    val showCountdown: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {

@@ -8,7 +8,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 
-internal data class DeliveredReminder(val alert: Alert, val style: ReminderStyle)
+internal data class DeliveredReminder(
+    val alert: Alert,
+    val style: ReminderStyle,
+    val countdownTarget: Long?,
+)
 
 internal object AlarmScheduler {
     const val EXTRA_ID = "io.github.sudosz.azarakhsh.extra.ALERT_ID"
@@ -21,10 +25,11 @@ internal object AlarmScheduler {
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val previous = AlarmStore.load(appContext)
         val now = System.currentTimeMillis()
+        val state = runCatching { load(AndroidPlatform(appContext)) }.getOrNull()
+        Notifications.reconcileCountdowns(appContext, state, now)
         val upcoming = alerts.filter { it.at >= now }.distinctBy { it.id }
         if (previous.isEmpty() && upcoming.isEmpty()) return
-        val recovered =
-            if (previous.any { it.at < now }) load(AndroidPlatform(appContext)) else null
+        val recovered = if (previous.any { it.at < now }) state else null
         val due = recovered?.dueAlerts(previous, now).orEmpty()
 
         previous.forEach { cancelAlarm(appContext, alarmManager, it) }
@@ -45,6 +50,7 @@ internal object AlarmScheduler {
                 appContext,
                 alert,
                 recovered?.reminderStyleForAlert(alert.id) ?: ReminderStyle.NORMAL,
+                recovered?.countdownTarget(alert, now),
             )
         }
     }
@@ -58,11 +64,16 @@ internal object AlarmScheduler {
         // A cancellation, disconnect or style change may have raced a queued broadcast.
         return runCatching {
             val state = load(AndroidPlatform(appContext))
+            val now = System.currentTimeMillis()
             state
                 .alerts(at)
                 .firstOrNull { it.id == id && it.at == at }
                 ?.let { alert ->
-                    DeliveredReminder(alert, state.reminderStyleForAlert(alert.id))
+                    DeliveredReminder(
+                        alert,
+                        state.reminderStyleForAlert(alert.id),
+                        state.countdownTarget(alert, now),
+                    )
                 }
         }
             .getOrNull()

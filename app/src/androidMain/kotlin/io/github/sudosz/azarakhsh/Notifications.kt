@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,6 +22,11 @@ internal object Notifications {
     private const val TAG_REMINDER = "azarakhsh.reminder"
     private const val TAG_TEST = "azarakhsh.test"
     private const val TEST_NOTIFICATION_ID = 1
+    private const val EXTRA_COUNTDOWN = "io.github.sudosz.azarakhsh.extra.COUNTDOWN"
+    private const val EXTRA_COUNTDOWN_ALERT_ID =
+        "io.github.sudosz.azarakhsh.extra.COUNTDOWN_ALERT_ID"
+    private const val EXTRA_COUNTDOWN_ALERT_AT =
+        "io.github.sudosz.azarakhsh.extra.COUNTDOWN_ALERT_AT"
     private val VIBRATION_PATTERN = longArrayOf(0, 500, 250, 500)
 
     fun enabled(context: Context): Boolean {
@@ -37,9 +43,15 @@ internal object Notifications {
     }
 
     @SuppressLint("MissingPermission")
-    fun postReminder(context: Context, alert: Alert, style: ReminderStyle) {
+    fun postReminder(
+        context: Context,
+        alert: Alert,
+        style: ReminderStyle,
+        countdownTarget: Long? = null,
+    ) {
         if (!enabled(context)) return
         val channel = ensureChannel(context, style)
+        val now = System.currentTimeMillis()
         val notification =
             build(
                 context = context,
@@ -49,6 +61,9 @@ internal object Notifications {
                 requestCode = notificationId(alert.id),
                 style = style,
                 channel = channel,
+                alert = alert,
+                countdownTarget = countdownTarget,
+                now = now,
             )
         runCatching {
             NotificationManagerCompat.from(context)
@@ -73,6 +88,27 @@ internal object Notifications {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(TAG_TEST, TEST_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun reconcileCountdowns(context: Context, state: Household?, now: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val active = runCatching { manager.activeNotifications }.getOrNull() ?: return
+        val compat = NotificationManagerCompat.from(context)
+        for (status in active) {
+            if (status.tag != TAG_REMINDER) continue
+            val extras = status.notification?.extras ?: continue
+            if (!extras.getBoolean(EXTRA_COUNTDOWN, false)) continue
+            val alertId = extras.getString(EXTRA_COUNTDOWN_ALERT_ID)
+            val alertAt = extras.getLong(EXTRA_COUNTDOWN_ALERT_AT, Long.MIN_VALUE)
+            val valid =
+                alertId != null &&
+                    status.id == notificationId(alertId) &&
+                    state?.countdownTarget(Alert(alertId, alertAt, "", ""), now) != null
+            if (!valid) {
+                runCatching { compat.cancel(TAG_REMINDER, status.id) }
+            }
         }
     }
 
@@ -151,7 +187,16 @@ internal object Notifications {
         requestCode: Int,
         style: ReminderStyle,
         channel: String,
+        alert: Alert? = null,
+        countdownTarget: Long? = null,
+        now: Long = whenMillis,
     ): Notification {
+        val timer =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && alert != null) {
+                countdownTiming(countdownTarget, now)
+            } else {
+                null
+            }
         val openApp =
             PendingIntent.getActivity(
                 context,
@@ -170,9 +215,23 @@ internal object Notifications {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setAutoCancel(true)
-                .setWhen(whenMillis)
+                .setWhen(timer?.target ?: whenMillis)
                 .setShowWhen(true)
                 .setContentIntent(openApp)
+        if (timer != null && alert != null) {
+            builder.setUsesChronometer(true).setChronometerCountDown(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                builder
+                    .setTimeoutAfter(timer.remainingMs)
+                    .addExtras(
+                        Bundle().apply {
+                            putBoolean(EXTRA_COUNTDOWN, true)
+                            putString(EXTRA_COUNTDOWN_ALERT_ID, alert.id)
+                            putLong(EXTRA_COUNTDOWN_ALERT_AT, alert.at)
+                        },
+                    )
+            }
+        }
         when (style) {
             ReminderStyle.NORMAL -> {
                 builder.setPriority(NotificationCompat.PRIORITY_HIGH)

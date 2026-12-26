@@ -244,6 +244,13 @@ internal fun Reminders(
             update(state.withReminderStyle(index, it))
         }
     }
+    if (platform.reminderCountdownSupported) {
+        Panel {
+            Toggle(w.countdownTitle, place.showCountdown, w.countdownNote) { on ->
+                update(state.withCountdown(index, on))
+            }
+        }
+    }
     ReminderHealth(w, platform, state, index, now)
 }
 
