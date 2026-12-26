@@ -497,41 +497,23 @@ class AcceptanceGate:
             raise GateError(
                 "Acceptance package already exists; refusing to modify an existing install."
             )
-        if path_code != 0 and "not found" not in (path_out + path_err).lower():
+        # PackageManagerShellCommand returns 1 without a diagnostic for a missing
+        # package on API 35. Never treat that response alone as proof of absence.
+        if path_code not in (0, 1) or path_out.strip() or path_err.strip():
             raise GateError("Could not verify absence of an existing acceptance package.")
-        list_code, list_out, list_err = self.adb.run_raw(
-            "shell", "pm", "list", "packages", PACKAGE, timeout=30
-        )
-        if list_code != 0:
-            raise GateError(
-                sanitize(
-                    f"Could not check installed packages: "
-                    f"{list_err.strip() or list_out.strip()}"
-                )
+        for flags in ((), ("-u",)):
+            code, out, err = self.adb.run_raw(
+                "shell", "pm", "list", "packages", *flags, timeout=30
             )
-        if any(
-            line.strip() == f"package:{PACKAGE}" for line in list_out.splitlines()
-        ):
-            raise GateError(
-                "Acceptance package already exists; refusing to modify an existing install."
-            )
-        retained_code, retained_out, retained_err = self.adb.run_raw(
-            "shell", "pm", "list", "packages", "-u", PACKAGE, timeout=30
-        )
-        if retained_code != 0:
-            raise GateError(
-                sanitize(
-                    f"Could not check retained package data: "
-                    f"{retained_err.strip() or retained_out.strip()}"
-                )
-            )
-        if any(
-            line.strip() == f"package:{PACKAGE}"
-            for line in retained_out.splitlines()
-        ):
-            raise GateError(
-                "Acceptance package has retained data; refusing to modify an existing install."
-            )
+            rows = {line.strip() for line in out.splitlines()}
+            # Require positive evidence that each inventory actually worked. Never
+            # print the list of packages or store it in the uploaded evidence.
+            if (code or err.strip() or "package:android" not in rows
+                    or any(not row.startswith("package:") for row in rows)):
+                raise GateError("Cannot verify package inventory on this emulator.")
+            if f"package:{PACKAGE}" in rows:
+                reason = "has retained data" if flags else "already exists"
+                raise GateError(f"Acceptance package {reason}; refusing to modify it.")
 
     def preflight(self) -> None:
         self.current_stage = "preflight"

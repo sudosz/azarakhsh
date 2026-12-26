@@ -136,9 +136,16 @@ FAKE_ADB = textwrap.dedent(
         if c[:2] == ["pm", "path"]:
             if state.get("installed") or state.get("existing_path"):
                 out("package:/data/app/acceptance/base.apk\n")
-            out("")
+            if state.get("path_failure"):
+                out("Error: package manager unavailable", 1)
+            out("", 1)  # API 35: missing package, no diagnostic
         if c[:2] == ["pm", "list"]:
             retained_query = "-u" in c
+            if state.get("list_failure"):
+                out("Error: service unavailable", 1)
+            if state.get("list_empty"):
+                out("")
+            print("package:android")
             if (
                 state.get("installed")
                 or (state.get("existing_list") and not retained_query)
@@ -648,6 +655,9 @@ class FakeAdbCase(unittest.TestCase):
             ("sdk33", {"sdk": "33"}, "API level"),
             ("sdk36", {"sdk": "36"}, "API level"),
             ("existing_path", {"existing_path": True}, "already exists"),
+            ("path_failure", {"path_failure": True}, "absence"),
+            ("list_failure", {"list_failure": True}, "inventory"),
+            ("list_empty", {"list_empty": True}, "inventory"),
             ("existing_list", {"existing_list": True}, "already exists"),
             ("existing_retained", {"existing_retained": True}, "retained"),
         ]
@@ -949,7 +959,7 @@ class FakeAdbCase(unittest.TestCase):
         self.assertTrue(any("reboot" in entry for entry in entries))
         self.assertTrue(
             any(
-                entry[2:] == ["shell", "pm", "list", "packages", "-u", PACKAGE]
+                entry[2:] == ["shell", "pm", "list", "packages", "-u"]
                 for entry in entries
             )
         )
