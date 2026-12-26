@@ -1,7 +1,9 @@
 package io.github.sudosz.azarakhsh
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +31,28 @@ internal fun OutageHistoryPanel(
     key(index, place.billId) {
         var confirmClear by remember { mutableStateOf(false) }
         var confirmDisable by remember { mutableStateOf(false) }
+        val activeWindow =
+            if (platform.chargingLossClueSupported) {
+                state.activeChargingLossWindow(index, now)
+            } else {
+                null
+            }
+        var clueState by remember { mutableStateOf(ChargingLossState()) }
+        val currentState by rememberUpdatedState(state)
+        DisposableEffect(platform, activeWindow) {
+            clueState = clueState.syncChargingLossWindow(activeWindow)
+            val close =
+                platform.watchChargingLossClue(
+                    household = state,
+                    placeIndex = index,
+                    now = now,
+                    onPlugged = { plugged ->
+                        clueState = clueState.onPluggedSignal(currentState, index, nowMs(), plugged)
+                    },
+                    onReset = { clueState = clueState.resetChargingLoss() },
+                )
+            onDispose { close?.invoke() }
+        }
         val requestToggle: (Boolean) -> Unit = { on ->
             if (state.outageHistoryDisableNeedsConfirmation(index, on)) {
                 confirmDisable = true
@@ -67,6 +91,54 @@ internal fun OutageHistoryPanel(
                     )
                 }
                 if (place.historyEnabled) {
+                    if (platform.chargingLossClueSupported) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    update(
+                                        state.withChargingLossClue(index, !place.chargingLossClue),
+                                    )
+                                }
+                                .heightIn(min = 44.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(w.outageHistoryClueEnable, Modifier.weight(1f), fontSize = 13.sp)
+                            Switch(
+                                checked = place.chargingLossClue,
+                                onCheckedChange = { on ->
+                                    update(state.withChargingLossClue(index, on))
+                                },
+                            )
+                        }
+                        if (place.chargingLossClue) {
+                            Text(
+                                w.outageHistoryClueNote,
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    if (
+                        activeWindow != null &&
+                            clueState.window == activeWindow &&
+                            clueState.clueVisible
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .background(colors.surfaceVariant, RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(w.outageHistoryCluePrompt, fontSize = 12.sp)
+                            TextButton({ clueState = clueState.dismissChargingLossClue() }) {
+                                Text(
+                                    w.outageHistoryClueDismiss,
+                                    color = colors.primary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
                     Text(
                         w.outageHistoryWindows,
                         color = colors.primary,

@@ -57,11 +57,19 @@ internal fun Household.withOutageHistoryEnabled(index: Int, enabled: Boolean): H
     if (index !in places.indices) return this
     val place = places[index]
     if (!enabled) {
-        if (!place.historyEnabled && place.history.isEmpty()) return this
+        if (!place.historyEnabled && place.history.isEmpty() && !place.chargingLossClue) return this
         return copy(
             places =
                 places.mapIndexed { i, p ->
-                    if (i == index) p.copy(historyEnabled = false, history = emptyList()) else p
+                    if (i == index) {
+                        p.copy(
+                            historyEnabled = false,
+                            history = emptyList(),
+                            chargingLossClue = false,
+                        )
+                    } else {
+                        p
+                    }
                 },
         )
     }
@@ -69,7 +77,41 @@ internal fun Household.withOutageHistoryEnabled(index: Int, enabled: Boolean): H
     return copy(
         places =
             places.mapIndexed { i, p ->
-                if (i == index) p.copy(historyEnabled = true, history = emptyList()) else p
+                if (i == index) {
+                    p.copy(
+                        historyEnabled = true,
+                        history = emptyList(),
+                        chargingLossClue = false,
+                    )
+                } else {
+                    p
+                }
+            },
+    )
+}
+
+/** Separate per-home opt-in for the local charging-loss clue; requires history enabled. */
+internal fun Household.withChargingLossClue(index: Int, enabled: Boolean): Household {
+    if (index !in places.indices) return this
+    val place = places[index]
+    if (!enabled) {
+        if (!place.chargingLossClue) return this
+        return copy(
+            places =
+                places.mapIndexed { i, p ->
+                    if (i == index) p.copy(chargingLossClue = false) else p
+                },
+        )
+    }
+    if (
+        demo || offline || place.account == null || !place.historyEnabled || place.chargingLossClue
+    ) {
+        return this
+    }
+    return copy(
+        places =
+            places.mapIndexed { i, p ->
+                if (i == index) p.copy(chargingLossClue = true) else p
             },
     )
 }

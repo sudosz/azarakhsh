@@ -66,6 +66,18 @@ interface Platform {
     val outageHistorySupported: Boolean
         get() = false
 
+    val chargingLossClueSupported: Boolean
+        get() = false
+
+    /**
+     * Registers a local plugged signal only while observation is active. Returns a disposer, or
+     * null when unsupported; [onReset] fires when observation pauses or loses lifecycle focus.
+     */
+    fun observePlugged(
+        onPlugged: (Boolean) -> Unit,
+        onReset: () -> Unit,
+    ): (() -> Unit)? = null
+
     val approximate: Boolean
         get() = false
 }
@@ -93,6 +105,7 @@ internal data class Place(
     val batteryHint: Boolean = false,
     val historyEnabled: Boolean = false,
     val history: List<OutageHistoryEntry> = emptyList(),
+    val chargingLossClue: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -371,6 +384,8 @@ internal suspend fun syncWithFetcher(
                 lastBackgroundSync = backgroundStamp,
                 historyEnabled = place.historyEnabled && remainingAccount != null,
                 history = if (remainingAccount == null) emptyList() else place.history,
+                chargingLossClue =
+                    place.chargingLossClue && place.historyEnabled && remainingAccount != null,
             )
         }
     save(platform, state.copy(places = places))

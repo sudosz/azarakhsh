@@ -61,6 +61,19 @@ class AndroidPlatform(
     override val outageHistorySupported: Boolean
         get() = canConnect
 
+    override val chargingLossClueSupported: Boolean
+        get() = canConnect && activity is androidx.lifecycle.LifecycleOwner
+
+    override fun observePlugged(
+        onPlugged: (Boolean) -> Unit,
+        onReset: () -> Unit,
+    ): (() -> Unit)? =
+        if (chargingLossClueSupported) {
+            observePluggedSignal(activity, appContext, onPlugged, onReset)
+        } else {
+            null
+        }
+
     override fun sharePlainText(subject: String, text: String): Boolean {
         val host = activity ?: return false
         val send =

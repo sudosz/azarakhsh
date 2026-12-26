@@ -686,6 +686,7 @@ class OutageHistoryTest {
                 batteryHint = true,
                 historyEnabled = true,
                 history = listOf(oldEntry),
+                chargingLossClue = true,
             )
         val newFeed =
             Feed(
@@ -737,6 +738,7 @@ class OutageHistoryTest {
         assertTrue(home.batteryHint)
         assertTrue(home.historyEnabled)
         assertEquals(listOf(oldEntry), home.history)
+        assertTrue(home.chargingLossClue)
         assertTrue(updated.notify)
 
         val unnamed =
@@ -747,6 +749,7 @@ class OutageHistoryTest {
         assertNull(renamed.issue)
         assertEquals(listOf(oldEntry), renamed.history)
         assertTrue(renamed.historyEnabled)
+        assertTrue(renamed.chargingLossClue)
     }
 
     @Test
