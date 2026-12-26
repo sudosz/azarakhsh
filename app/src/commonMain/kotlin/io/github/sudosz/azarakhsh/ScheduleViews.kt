@@ -315,6 +315,9 @@ internal fun CalendarPage(
     if (platform.calendarExportSupported) {
         CalendarSnapshotExport(w, platform, state, index, now)
     }
+    if (platform.calendarSyncSupported) {
+        CalendarSyncPanel(w, platform, state, index, update)
+    }
     if (platform.familyShareSupported) {
         FamilyShare(w, platform, state, index, now)
     }

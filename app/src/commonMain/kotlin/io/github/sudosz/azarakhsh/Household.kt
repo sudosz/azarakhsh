@@ -55,6 +55,11 @@ interface Platform {
         result(CalendarExportResult.FAILED)
     }
 
+    val calendarSyncSupported: Boolean
+        get() = false
+
+    fun calendarSyncBackend(): CalendarSyncBackend? = null
+
     val familyShareSupported: Boolean
         get() = false
 
@@ -127,6 +132,12 @@ internal data class Place(
     val chargingLossClue: Boolean = false,
     val taskerEvent: Boolean = false,
     val finalEscalation: Boolean = false,
+    val calendarSync: Boolean = false,
+    val calendarSyncId: Long? = null,
+    val calendarSyncName: String = "",
+    val calendarSyncAccount: String = "",
+    val calendarSyncAccountType: String = "",
+    val calendarSyncOwner: String = "",
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -409,7 +420,8 @@ internal suspend fun syncWithFetcher(
                     place.chargingLossClue && place.historyEnabled && remainingAccount != null,
             )
         }
-    save(platform, state.copy(places = places))
+    val savedState = state.copy(places = places)
+    save(platform, savedState)
     if ((messages.isNotEmpty() || hasGenericChange) && state.notify && platform.enabled()) {
         when {
             messages.isEmpty() -> platform.test(words.changeAlert, words.changed)
@@ -422,6 +434,23 @@ internal suspend fun syncWithFetcher(
                     messages.map { "${it.label} · ${it.detail}" } +
                         if (hasGenericChange) listOf(words.changed) else emptyList()
                 platform.test(words.changeAlert, lines.joinToString("\n"))
+            }
+        }
+    }
+    if (platform.calendarSyncSupported) {
+        val backend = platform.calendarSyncBackend()
+        if (backend != null) {
+            try {
+                reconcileCalendarSync(
+                    savedState,
+                    completedAt,
+                    backend,
+                    currentHousehold = { load(platform) },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Calendar sync is optional and never blocks or fails a schedule refresh.
             }
         }
     }

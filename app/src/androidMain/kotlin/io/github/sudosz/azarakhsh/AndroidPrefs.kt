@@ -10,6 +10,7 @@ internal object AndroidPrefs {
     const val KEY_ALERTS = "alerts_sealed"
     const val KEY_SNOOZE = "snoozes_sealed"
     const val KEY_READY_ACKS = "ready_acks_sealed"
+    const val KEY_CALENDAR_SYNC = "calendar_sync_sealed"
     const val KEY_NOTIFICATION_ASKED = "notification_asked"
     const val KEY_WORK_ARMED = "refresh_armed"
 

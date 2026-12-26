@@ -18,9 +18,13 @@ class AndroidPlatform(
     private val launchNotificationPermission: (() -> Unit)? = null,
     private val createCalendarFile: ((String, String, (CalendarExportResult) -> Unit) -> Unit)? =
         null,
+    private val requestCalendarPermissions: (suspend () -> Boolean)? = null,
 ) : Platform {
     private val appContext = context.applicationContext
     private val prefs = AndroidPrefs.get(appContext)
+    private val calendarBackend: AndroidCalendarSyncBackend by lazy {
+        AndroidCalendarSyncBackend(appContext, requestCalendarPermissions ?: { false })
+    }
 
     override val canConnect: Boolean
         get() = BuildConfig.BUILD_TYPE != "preview"
@@ -51,6 +55,12 @@ class AndroidPlatform(
         }
         create(fileName, content, result)
     }
+
+    override val calendarSyncSupported: Boolean
+        get() = canConnect
+
+    override fun calendarSyncBackend(): CalendarSyncBackend? =
+        if (canConnect) calendarBackend else null
 
     override val familyShareSupported: Boolean
         get() = activity != null

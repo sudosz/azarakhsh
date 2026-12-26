@@ -3,6 +3,7 @@ package io.github.sudosz.azarakhsh
 import android.Manifest
 import android.content.ContentResolver
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,10 +14,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 private class CalendarExportRequest(
@@ -27,11 +32,19 @@ private class CalendarExportRequest(
 class MainActivity : ComponentActivity() {
     private var reload by mutableIntStateOf(0)
     private var calendarExport: CalendarExportRequest? = null
+    private var calendarPermissionContinuation: CancellableContinuation<Boolean>? = null
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
             platform.onNotificationPermissionResult()
             reload++
+        }
+
+    private val calendarPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+            val continuation = calendarPermissionContinuation
+            calendarPermissionContinuation = null
+            if (continuation?.isActive == true) continuation.resume(hasCalendarPermissions())
         }
 
     private val calendarExportLauncher =
@@ -88,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                requestCalendarPermissions = { requestCalendarPermissionsSuspending() },
             )
         setContent {
             Azarakhsh(platform, reload)
@@ -106,8 +120,49 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        calendarPermissionContinuation?.let { continuation ->
+            calendarPermissionContinuation = null
+            if (continuation.isActive) continuation.resume(false)
+        }
         calendarExport?.let(::clearCalendarExport)
         super.onDestroy()
+    }
+
+    private fun hasCalendarPermissions(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CALENDAR) ==
+                PackageManager.PERMISSION_GRANTED
+
+    private suspend fun requestCalendarPermissionsSuspending(): Boolean {
+        if (hasCalendarPermissions()) return true
+        return suspendCancellableCoroutine { continuation ->
+            if (calendarPermissionContinuation != null) {
+                if (continuation.isActive) continuation.resume(false)
+                return@suspendCancellableCoroutine
+            }
+            calendarPermissionContinuation = continuation
+            continuation.invokeOnCancellation {
+                if (calendarPermissionContinuation === continuation) {
+                    calendarPermissionContinuation = null
+                }
+            }
+            val launched = runCatching {
+                calendarPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_CALENDAR,
+                        Manifest.permission.WRITE_CALENDAR,
+                    ),
+                )
+            }
+                .isSuccess
+            if (!launched) {
+                if (calendarPermissionContinuation === continuation) {
+                    calendarPermissionContinuation = null
+                }
+                if (continuation.isActive) continuation.resume(false)
+            }
+        }
     }
 
     private fun writeCalendarDocument(
