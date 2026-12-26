@@ -78,6 +78,12 @@ interface Platform {
         onReset: () -> Unit,
     ): (() -> Unit)? = null
 
+    val taskerEventSupported: Boolean
+        get() = false
+
+    /** Sends the fixed local Tasker Intent Received broadcast; false when unsupported or failed. */
+    fun sendTaskerEvent(): Boolean = false
+
     val approximate: Boolean
         get() = false
 }
@@ -106,6 +112,7 @@ internal data class Place(
     val historyEnabled: Boolean = false,
     val history: List<OutageHistoryEntry> = emptyList(),
     val chargingLossClue: Boolean = false,
+    val taskerEvent: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {

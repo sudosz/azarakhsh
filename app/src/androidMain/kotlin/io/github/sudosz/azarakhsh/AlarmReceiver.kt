@@ -17,6 +17,7 @@ class AlarmReceiver : BroadcastReceiver() {
             delivered.countdownTarget,
             delivered.snoozeLabel,
             delivered.batteryHint,
+            source = TaskerPostSource.SCHEDULED_REMINDER,
         )
     }
 }

@@ -74,6 +74,12 @@ class AndroidPlatform(
             null
         }
 
+    override val taskerEventSupported: Boolean
+        get() = canConnect
+
+    override fun sendTaskerEvent(): Boolean =
+        taskerEventSupported && sendTaskerBroadcast(appContext)
+
     override fun sharePlainText(subject: String, text: String): Boolean {
         val host = activity ?: return false
         val send =

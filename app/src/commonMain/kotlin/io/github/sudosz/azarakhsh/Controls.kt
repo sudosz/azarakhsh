@@ -287,6 +287,13 @@ internal fun Reminders(
             }
         }
     }
+    if (platform.taskerEventSupported && !state.demo && !state.offline && place.account != null) {
+        Panel {
+            Toggle(w.taskerEventTitle, place.taskerEvent, w.taskerEventNote) { on ->
+                update(state.withTaskerEvent(index, on))
+            }
+        }
+    }
     ReminderHealth(w, platform, state, index, now)
 }
 

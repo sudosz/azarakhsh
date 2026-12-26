@@ -66,6 +66,7 @@ internal object AlarmScheduler {
                         BatteryStatus.read(appContext)
                     }
                 },
+                source = TaskerPostSource.SCHEDULED_REMINDER,
             )
         }
     }

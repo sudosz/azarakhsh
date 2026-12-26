@@ -56,6 +56,7 @@ internal object SnoozeScheduler {
                         BatteryStatus.read(appContext)
                     }
                 },
+                source = TaskerPostSource.SNOOZE,
             )
         }
     }

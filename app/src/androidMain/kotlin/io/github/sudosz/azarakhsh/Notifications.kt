@@ -50,8 +50,9 @@ internal object Notifications {
         countdownTarget: Long? = null,
         snoozeLabel: String? = null,
         batteryHint: (() -> String?)? = null,
-    ) {
-        if (!enabled(context)) return
+        source: TaskerPostSource = TaskerPostSource.SCHEDULED_REMINDER,
+    ): Boolean {
+        if (!enabled(context)) return false
         val channel = ensureChannel(context, style)
         val now = System.currentTimeMillis()
         val hint = runCatching { batteryHint?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -70,10 +71,47 @@ internal object Notifications {
                 now = now,
                 snoozeLabel = snoozeLabel,
             )
-        runCatching {
+        val posted = runCatching {
             NotificationManagerCompat.from(context)
                 .notify(TAG_REMINDER, notificationId(alert.id), notification)
         }
+            .isSuccess
+        if (posted) notifyTaskerAfterPost(context, alert, source, channel)
+        return posted
+    }
+
+    /** Best-effort local automation only after the reminder notification actually posted. */
+    private fun notifyTaskerAfterPost(
+        context: Context,
+        alert: Alert,
+        source: TaskerPostSource,
+        channelId: String,
+    ) {
+        runCatching {
+            val channelStatus = selectedChannelStatus(context, channelId)
+            val platform = AndroidPlatform(context)
+            val state = load(platform)
+            platform.routeTaskerEvent(
+                state = state,
+                alert = alert,
+                now = System.currentTimeMillis(),
+                source = source,
+                posted = true,
+                channelStatus = channelStatus,
+            )
+        }
+    }
+
+    /** On API 26+, only a known, non-blocked selected channel may emit the Tasker event. */
+    private fun selectedChannelStatus(context: Context, channelId: String): TaskerChannelStatus {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return TaskerChannelStatus.ALLOWED
+        val channel = runCatching {
+            context
+                .getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(channelId)
+        }
+            .getOrNull()
+        return taskerChannelStatus(channel?.importance)
     }
 
     @SuppressLint("MissingPermission")
