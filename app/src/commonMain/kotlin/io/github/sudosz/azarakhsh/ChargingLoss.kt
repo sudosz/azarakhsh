@@ -30,6 +30,7 @@ internal fun Household.activeChargingLossWindow(index: Int, now: Long): Charging
     if (demo || offline) return null
     val place = places.getOrNull(index) ?: return null
     val account = place.account ?: return null
+    if (place.useManual) return null
     if (!place.historyEnabled || !place.chargingLossClue) return null
     if (place.issue != null || place.feed.stale(now)) return null
     val schedule = place.feed.schedule ?: return null

@@ -28,9 +28,11 @@ internal fun Household.upcomingOutageWindows(
     now: Long,
 ): List<UpcomingOutageWindow>? {
     val place = places.getOrNull(placeIndex) ?: return null
-    if (offline || place.issue != null) return null
-    if (place.feed.stale(now)) return null
-    val schedule = place.feed.schedule ?: return null
+    val manual = place.useManual
+    if (!manual && (offline || place.issue != null)) return null
+    val selected = place.effectiveFeed(now)
+    if (!manual && selected.stale(now)) return null
+    val schedule = selected.schedule ?: return null
     if (!schedule.isValid()) return null
 
     val seen = HashSet<Pair<Long, Long>>()
@@ -71,8 +73,9 @@ internal fun Household.calendarSnapshot(placeIndex: Int, now: Long): CalendarSna
     }
 
     val words = Words(language)
-    val summary = escapeIcsText(words.calendarEventSummary(demo))
-    val description = escapeIcsText(words.calendarEventDescription(demo))
+    val manual = places.getOrNull(placeIndex)?.useManual == true
+    val summary = escapeIcsText(words.calendarEventSummary(demo, manual))
+    val description = escapeIcsText(words.calendarEventDescription(demo, manual))
     val lines = ArrayList<String>()
     lines += "BEGIN:VCALENDAR"
     lines += "VERSION:2.0"
@@ -182,25 +185,49 @@ internal fun foldIcsLine(line: String): String {
     return folded.toString()
 }
 
-internal fun Words.calendarEventSummary(isDemo: Boolean): String {
+internal fun Words.calendarEventSummary(isDemo: Boolean, manual: Boolean = false): String {
     val base =
-        choose(
-            "خاموشی برنامه‌ریزی‌شدهٔ برق",
-            "Scheduled power outage",
-            "Planlı elektrik kesintisi",
-        )
+        if (manual) {
+            choose(
+                "خاموشی برنامهٔ دستی",
+                "Manual schedule outage",
+                "Elle girilen program kesintisi",
+            )
+        } else {
+            choose(
+                "خاموشی برنامه‌ریزی‌شدهٔ برق",
+                "Scheduled power outage",
+                "Planlı elektrik kesintisi",
+            )
+        }
     return if (isDemo) "$sample · $base" else base
 }
 
-internal fun Words.calendarEventDescription(isDemo: Boolean): String {
+internal fun Words.calendarEventDescription(isDemo: Boolean, manual: Boolean = false): String {
     val base =
-        choose(
-            "پنجرهٔ خاموشی زمان‌بندی‌شده از آخرین برنامهٔ تازه. نسخهٔ لحظه‌ای، نه همگام‌سازی تقویم؛ با تغییر برنامه به‌روز نمی‌شود.",
-            "Planned outage window from the last fresh schedule. One-time snapshot, not calendar sync; it won’t update when the schedule changes.",
-            "Son güncel programdan planlı kesinti aralığı. Tek seferlik anlık görüntü, takvim eşitlemesi değil; program değişince güncellenmez.",
-        )
+        if (manual) {
+            choose(
+                "پنجرهٔ خاموشی زمان‌بندی‌شده از برنامهٔ دستی این مکان. نسخهٔ لحظه‌ای، نه همگام‌سازی تقویم؛ با تغییر برنامهٔ دستی به‌روز نمی‌شود.",
+                "Planned outage window from this home’s manual schedule. One-time snapshot, not calendar sync; it won’t update when the manual schedule changes.",
+                "Bu evin elle girilen programından planlı kesinti aralığı. Tek seferlik anlık görüntü, takvim eşitlemesi değil; elle girilen program değişince güncellenmez.",
+            )
+        } else {
+            choose(
+                "پنجرهٔ خاموشی زمان‌بندی‌شده از آخرین برنامهٔ تازه. نسخهٔ لحظه‌ای، نه همگام‌سازی تقویم؛ با تغییر برنامه به‌روز نمی‌شود.",
+                "Planned outage window from the last fresh schedule. One-time snapshot, not calendar sync; it won’t update when the schedule changes.",
+                "Son güncel programdan planlı kesinti aralığı. Tek seferlik anlık görüntü, takvim eşitlemesi değil; program değişince güncellenmez.",
+            )
+        }
     return if (isDemo) "$sample · $base" else base
 }
+
+internal val Words.calendarExportManualNote
+    get() =
+        choose(
+            "فقط خاموشی‌های برنامهٔ دستی این مکان را به‌صورت یک نسخهٔ لحظه‌ای .ics می‌سازد؛ همگام‌سازی تقویم نیست و با تغییر برنامه به‌روز نمی‌شود. پرونده فقط زمان‌های عمومی خاموشی را دارد: بدون نام مکان، شناسهٔ قبض، توکن یا حساب.",
+            "Creates a one-time .ics snapshot of this home’s manual schedule outages; it is not calendar sync and won’t update when the manual schedule changes. The file contains only generic outage times—no home name, bill ID, token or account.",
+            "Bu evin elle girilen programındaki kesintilerden tek seferlik bir .ics anlık görüntüsü oluşturur; takvim eşitlemesi değildir ve elle girilen program değişince güncellenmez. Dosya yalnızca genel kesinti saatlerini içerir: ev adı, fatura no., belirteç veya hesap içermez.",
+        )
 
 internal val Words.calendarExportTitle
     get() =

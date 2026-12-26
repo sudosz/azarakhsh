@@ -48,11 +48,14 @@ internal fun Today(
     signIn: () -> Unit,
 ) {
     val place = state.places[index]
-    val feed = place.feed
-    val stale = state.offline || feed.stale(now)
+    val manual = place.useManual
+    val feed = place.effectiveFeed(now)
+    val stale = if (manual) false else state.offline || feed.stale(now)
     val day = tehranDate(now)
-    val schedule = feed.schedule
+    val schedule = if (manual) feed.schedule?.takeIf { it.isValid() } else feed.schedule
+    val manualUnavailable = manual && schedule == null
     val next = schedule?.outages?.filter { it.end > now }?.minByOrNull { it.start }
+    val expired = schedule?.outages?.any { it.end <= now } == true
     Panel {
         Box(Modifier.fillMaxWidth().background(colors.surfaceVariant)) {
             val rtl = w.language == Language.FA
@@ -77,9 +80,13 @@ internal fun Today(
                         )
                         Text(place.issue?.let(w::describe) ?: w.unavailable)
                     }
+                    manualUnavailable -> {
+                        Heading(w.noSchedule)
+                        Text(w.manualTitle, color = colors.onSurfaceVariant)
+                    }
                     next == null -> {
                         Heading(place.label(w, index))
-                        Text(w.empty)
+                        Text(if (expired) w.expiredDisplayedWindow else w.noUpcomingOutage)
                     }
                     next.start <= now -> Heading(w.current)
                     else -> {
@@ -118,7 +125,7 @@ internal fun Today(
                 }
             }
         }
-        if (!stale) Timeline(w, now, feed.windows(day))
+        if (!stale && !manualUnavailable) Timeline(w, now, feed.windows(day))
         HorizontalDivider(color = colors.outlineVariant)
         Row(
             Modifier.fillMaxWidth().clickable { tab(2) }.padding(18.dp, 14.dp),
@@ -128,9 +135,10 @@ internal fun Today(
             Icon(painterResource(Res.drawable.ic_bell), null, Modifier.size(21.dp))
             Text(w.reminder, Modifier.weight(1f), fontSize = 14.sp)
             val offsets = place.offsets.sortedDescending().joinToString(", ") { w.num(it) }
+            val remindersOn =
+                state.notify && offsets.isNotEmpty() && (!manual || place.manualReminders)
             Text(
-                if (state.notify && offsets.isNotEmpty()) w.before.replace("{0}", offsets)
-                else w.off,
+                if (remindersOn) w.before.replace("{0}", offsets) else w.off,
                 fontSize = 14.sp,
             )
             Chevron()
@@ -149,20 +157,31 @@ internal fun Today(
     }
     Locations(w, state, day, now, index, select)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val prefix = if (state.demo) w.sample + " · " else ""
-        val last =
-            schedule?.let { w.date(tehranDate(it.checkedAt)) + " " + w.time(it.checkedAt) } ?: "—"
-        Text(
-            prefix + w.checked + " " + last,
-            Modifier.weight(1f),
-            color = colors.onSurfaceVariant,
-            fontSize = 12.sp,
-        )
-        if (feed.status == SyncStatus.EXPIRED) TextButton(onClick = signIn) { Text(w.connect) }
-        else
-            TextButton(onClick = refresh, enabled = !busy && !state.offline) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp)) else Text(w.refresh)
-            }
+        if (manual) {
+            Text(
+                w.manualTitle,
+                Modifier.weight(1f),
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+        } else {
+            val prefix = if (state.demo) w.sample + " · " else ""
+            val last =
+                schedule?.let {
+                    w.date(tehranDate(it.checkedAt)) + " " + w.time(it.checkedAt)
+                } ?: "—"
+            Text(
+                prefix + w.checked + " " + last,
+                Modifier.weight(1f),
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
+            if (feed.status == SyncStatus.EXPIRED) TextButton(onClick = signIn) { Text(w.connect) }
+            else
+                TextButton(onClick = refresh, enabled = !busy && !state.offline) {
+                    if (busy) CircularProgressIndicator(Modifier.size(20.dp)) else Text(w.refresh)
+                }
+        }
     }
 }
 
@@ -228,18 +247,22 @@ private fun Locations(
                     Modifier.padding(horizontal = 16.dp),
                     color = colors.outlineVariant,
                 )
-            val f = place.feed
-            val outdated = state.offline || f.stale(now)
-            val windows = f.windows(day)
+            val manual = place.useManual
+            val f = place.effectiveFeed(now)
+            val schedule = if (manual) f.schedule?.takeIf { it.isValid() } else f.schedule
+            val outdated = if (manual) false else state.offline || f.stale(now)
+            val windows = if (schedule == null) emptyList() else f.windows(day)
             val covered =
-                f.schedule?.let {
+                schedule?.let {
                     dayStart(day) >= it.from && dayStart(day.plus(1, DateTimeUnit.DAY)) <= it.until
                 } == true
             val label =
                 when {
+                    manual && schedule == null -> w.noSchedule
                     outdated -> w.stale
                     windows.isEmpty() && !covered -> w.noSchedule
-                    windows.isEmpty() -> w.empty
+                    windows.isEmpty() -> if (manual) w.noUpcomingOutage else w.empty
+                    windows.all { it.end <= now } -> w.expiredDisplayedWindow
                     else -> windows.joinToString("\n") { w.window(it) }
                 }
             Row(
@@ -259,7 +282,7 @@ private fun Locations(
                     Modifier.widthIn(max = 160.dp),
                     fontSize = 13.sp,
                     color =
-                        if (!outdated && windows.isNotEmpty()) colors.primary
+                        if (!outdated && windows.any { it.end > now }) colors.primary
                         else colors.onSurfaceVariant,
                 )
                 Chevron()
@@ -302,9 +325,15 @@ internal fun CalendarPage(
                 )
                 Text(w.dayNumber(date), fontWeight = FontWeight.Bold, color = tint)
                 val marked =
-                    state.places.any { !it.feed.stale(now) && it.feed.windows(date).isNotEmpty() }
+                    state.places.any { place ->
+                        val f = place.effectiveFeed(now)
+                        val usable =
+                            if (place.useManual) f.schedule?.isValid() == true
+                            else !state.offline && !f.stale(now)
+                        usable && f.windows(date).isNotEmpty()
+                    }
                 Text(
-                    if (marked && !state.offline) "•" else " ",
+                    if (marked) "•" else " ",
                     color = if (day == date) tint else colors.primary,
                 )
             }
@@ -325,7 +354,7 @@ internal fun CalendarPage(
         platform.telegramSendSupported &&
             !state.demo &&
             !state.offline &&
-            state.places.getOrNull(index)?.account != null
+            state.places.getOrNull(index)?.let { it.account != null && !it.useManual } == true
     ) {
         TelegramSend(w, platform, state, index, now)
     }
@@ -742,7 +771,11 @@ private fun CalendarSnapshotExport(
                 w.calendarExportTitle.replace("{0}", place.label(w, index)),
                 fontWeight = FontWeight.Bold,
             )
-            Text(w.calendarExportNote, color = colors.onSurfaceVariant, fontSize = 12.sp)
+            Text(
+                if (place.useManual) w.calendarExportManualNote else w.calendarExportNote,
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+            )
             OutlinedButton(
                 onClick = {
                     val snapshot = runCatching {

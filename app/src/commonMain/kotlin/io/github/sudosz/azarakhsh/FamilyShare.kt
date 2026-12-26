@@ -54,11 +54,12 @@ private fun Place.familyShareIdentity(): String {
  */
 internal fun Household.familyShareSnapshot(placeIndex: Int, now: Long): FamilyShareSnapshot? {
     val place = places.getOrNull(placeIndex) ?: return null
+    val manual = place.useManual
     val windows = upcomingOutageWindows(placeIndex, now) ?: return null
     val identity = place.familyShareIdentity()
     val words = Words(language)
     return runCatching {
-        val subject = words.familyShareSubject(demo)
+        val subject = words.familyShareSubject(demo, manual)
         val lines = ArrayList<String>(windows.size + 3)
         lines += subject
         for (window in windows) {
@@ -66,7 +67,7 @@ internal fun Household.familyShareSnapshot(placeIndex: Int, now: Long): FamilySh
         }
         lines += ""
         lines += words.familyShareTimeZone
-        lines += words.familyShareFooter
+        lines += if (manual) words.familyShareManualFooter else words.familyShareFooter
         FamilyShareSnapshot(placeIndex, identity, subject, lines.joinToString("\n"))
     }
         .getOrNull()
@@ -120,13 +121,21 @@ internal fun Words.familyShareWindow(start: Long, end: Long): String {
     }
 }
 
-internal fun Words.familyShareSubject(isDemo: Boolean): String {
+internal fun Words.familyShareSubject(isDemo: Boolean, manual: Boolean = false): String {
     val base =
-        choose(
-            "خاموشی‌های برنامه‌ریزی‌شده · Asia/Tehran",
-            "Scheduled power outages · Asia/Tehran",
-            "Planlı elektrik kesintileri · Asia/Tehran",
-        )
+        if (manual) {
+            choose(
+                "خاموشی‌های برنامهٔ دستی · Asia/Tehran",
+                "Manual schedule outages · Asia/Tehran",
+                "Elle girilen program kesintileri · Asia/Tehran",
+            )
+        } else {
+            choose(
+                "خاموشی‌های برنامه‌ریزی‌شده · Asia/Tehran",
+                "Scheduled power outages · Asia/Tehran",
+                "Planlı elektrik kesintileri · Asia/Tehran",
+            )
+        }
     return if (isDemo) "$sample · $base" else base
 }
 
@@ -166,6 +175,14 @@ internal val Words.familyShareFooter
             "نسخهٔ لحظه‌ای از آخرین برنامهٔ تازه؛ ممکن است با تغییر برنامه عوض شود.",
             "One-time snapshot of the latest fresh schedule; it may change when the schedule changes.",
             "Son güncel programın tek seferlik anlık görüntüsü; program değişince değişebilir.",
+        )
+
+internal val Words.familyShareManualFooter
+    get() =
+        choose(
+            "نسخهٔ لحظه‌ای از برنامهٔ دستی این مکان؛ ممکن است با تغییر برنامهٔ دستی عوض شود.",
+            "One-time snapshot of this home’s manual schedule; it may change when the manual schedule changes.",
+            "Bu evin elle girilen programının tek seferlik anlık görüntüsü; elle girilen program değişince değişebilir.",
         )
 
 internal val Words.familyShareConfirm

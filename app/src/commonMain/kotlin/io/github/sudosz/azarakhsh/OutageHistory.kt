@@ -43,6 +43,7 @@ internal fun Outage.isReportableAt(now: Long): Boolean {
  * never copied into history records.
  */
 internal fun Place.reportableOutageWindows(now: Long): List<Outage> {
+    if (useManual) return emptyList()
     val schedule = feed.schedule ?: return emptyList()
     if (!schedule.isValid()) return emptyList()
     return schedule.outages
@@ -73,7 +74,9 @@ internal fun Household.withOutageHistoryEnabled(index: Int, enabled: Boolean): H
                 },
         )
     }
-    if (demo || offline || place.account == null || place.historyEnabled) return this
+    if (demo || offline || place.useManual || place.account == null || place.historyEnabled) {
+        return this
+    }
     return copy(
         places =
             places.mapIndexed { i, p ->
@@ -104,7 +107,12 @@ internal fun Household.withChargingLossClue(index: Int, enabled: Boolean): House
         )
     }
     if (
-        demo || offline || place.account == null || !place.historyEnabled || place.chargingLossClue
+        demo ||
+            offline ||
+            place.useManual ||
+            place.account == null ||
+            !place.historyEnabled ||
+            place.chargingLossClue
     ) {
         return this
     }
@@ -152,7 +160,7 @@ internal fun Household.recordObservedOutage(
 ): Household {
     if (index !in places.indices || demo || offline) return this
     val place = places[index]
-    if (!place.historyEnabled || place.account == null) return this
+    if (!place.historyEnabled || place.account == null || place.useManual) return this
     if (place.reportableOutageWindows(now).none { it.start == start && it.end == end }) return this
     val entry = OutageHistoryEntry(start, end, status, now)
     val updated =

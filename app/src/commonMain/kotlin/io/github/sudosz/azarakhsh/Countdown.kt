@@ -36,7 +36,7 @@ private fun Household.startCountdownTarget(alert: Alert, now: Long): Long? {
     if (!notify || offline) return null
     val index = alert.id.substringBefore('-').toIntOrNull() ?: return null
     val place = places.getOrNull(index) ?: return null
-    if (!place.showCountdown || place.feed.stale(now)) return null
+    if (!place.showCountdown || place.selectedFeedStale(now)) return null
     val reminder =
         place.scheduledReminders(alert.at).firstOrNull {
             it.at == alert.at && "$index-${it.id}" == alert.id
@@ -54,7 +54,9 @@ internal fun Household.windowCountdownTarget(alert: Alert, now: Long): Long? {
     if (demo || !notify || offline) return null
     val index = alert.id.substringBefore('-').toIntOrNull() ?: return null
     val place = places.getOrNull(index) ?: return null
-    if (!place.showWindowCountdown || place.issue != null || place.feed.stale(now)) return null
+    if (!place.showWindowCountdown || place.selectedIssue != null || place.selectedFeedStale(now)) {
+        return null
+    }
     val reminder =
         place.scheduledReminders(alert.at).firstOrNull {
             it.at == alert.at && "$index-${it.id}" == alert.id

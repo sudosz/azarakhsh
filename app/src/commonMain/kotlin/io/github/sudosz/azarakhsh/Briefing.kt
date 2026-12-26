@@ -33,9 +33,15 @@ internal fun Household.withEveningBriefing(index: Int, enabled: Boolean): Househ
  */
 internal fun Place.scheduledBriefings(now: Long): List<Reminder> {
     if (!eveningBriefing) return emptyList()
-    val feed = feed
-    if (feed.status == SyncStatus.UNKNOWN || feed.status == SyncStatus.REVOKED) return emptyList()
-    val schedule = feed.schedule ?: return emptyList()
+    if (useManual && !manualReminders) return emptyList()
+    val selected = effectiveFeed(now)
+    if (
+        !useManual &&
+            (selected.status == SyncStatus.UNKNOWN || selected.status == SyncStatus.REVOKED)
+    ) {
+        return emptyList()
+    }
+    val schedule = selected.schedule ?: return emptyList()
     if (schedule.from >= schedule.until) return emptyList()
     return schedule.outages
         .filter { it.hasValidWindow() && it.start >= schedule.from && it.end <= schedule.until }

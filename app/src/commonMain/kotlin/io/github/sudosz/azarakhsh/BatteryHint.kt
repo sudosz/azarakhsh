@@ -18,7 +18,9 @@ private fun Household.canShowBatteryHint(alert: Alert, now: Long): Boolean {
     if (demo || !notify || offline) return false
     val index = alert.id.substringBefore('-').toIntOrNull() ?: return false
     val place = places.getOrNull(index) ?: return false
-    if (!place.batteryHint || place.issue != null || place.feed.stale(now)) return false
+    if (!place.batteryHint || place.selectedIssue != null || place.selectedFeedStale(now)) {
+        return false
+    }
     val reminder =
         place.scheduledReminders(alert.at).firstOrNull {
             it.at == alert.at && it.kind == ReminderKind.START && "$index-${it.id}" == alert.id

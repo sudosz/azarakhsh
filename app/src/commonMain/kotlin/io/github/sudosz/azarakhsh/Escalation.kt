@@ -43,7 +43,7 @@ internal fun Household.withFinalEscalation(index: Int, enabled: Boolean): Househ
     val place = places[index]
     val nextAlarm = enabled && place.finalEscalation && place.finalAlarm
     if (place.finalEscalation == enabled && place.finalAlarm == nextAlarm) return this
-    if (enabled && (demo || offline || place.account == null)) return this
+    if (enabled && (demo || offline || place.account == null || place.useManual)) return this
     return copy(
         places =
             places.mapIndexed { i, p ->
@@ -62,7 +62,12 @@ internal fun Household.withFinalAlarm(index: Int, enabled: Boolean): Household {
     val place = places[index]
     if (enabled) {
         if (
-            !place.finalEscalation || demo || offline || place.account == null || place.finalAlarm
+            !place.finalEscalation ||
+                place.useManual ||
+                demo ||
+                offline ||
+                place.account == null ||
+                place.finalAlarm
         ) {
             return this
         }
@@ -98,7 +103,9 @@ internal fun Place.finalPositiveLeadReminder(start: Long, end: Long): Reminder? 
 private fun Household.escalationPlace(index: Int, now: Long): Place? {
     if (demo || offline || !notify) return null
     val place = places.getOrNull(index) ?: return null
-    if (place.account == null || !place.finalEscalation || place.issue != null) return null
+    if (place.account == null || place.useManual || !place.finalEscalation || place.issue != null) {
+        return null
+    }
     if (place.feed.stale(now) || !place.reminderAllowed(now)) return null
     return place
 }
@@ -141,6 +148,7 @@ internal fun Household.matchingReadyAck(
     acks: List<ReadyAck>,
 ): ReadyAck? {
     val place = places.getOrNull(window.placeIndex) ?: return null
+    if (place.useManual) return null
     val account = place.account ?: return null
     if (!place.finalEscalation) return null
     val billId = place.billId ?: account.bill

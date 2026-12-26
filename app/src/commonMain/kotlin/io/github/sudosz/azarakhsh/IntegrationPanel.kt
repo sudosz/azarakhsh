@@ -29,7 +29,7 @@ internal fun IntegrationPanel(
 ) {
     if (state.demo || state.offline) return
     val place = state.places.getOrNull(index) ?: return
-    if (place.account == null) return
+    if (place.account == null || place.useManual) return
     key(index, place.billId) {
         val settings = place.integrations
         var urlDraft by

@@ -256,7 +256,7 @@ internal fun Household.withCalendarSyncEnabled(
 ): Household {
     if (index !in places.indices) return this
     val place = places[index]
-    if (demo || offline || place.account == null) return this
+    if (demo || offline || place.account == null || place.useManual) return this
     val selected =
         WritableCalendar(calendarId, calendarName, accountName, accountType, ownerAccount)
             .normalized()
@@ -324,6 +324,7 @@ internal fun Household.freshUpcomingOutageWindows(
     now: Long,
 ): List<UpcomingOutageWindow>? {
     val place = places.getOrNull(placeIndex) ?: return null
+    if (place.useManual) return null
     if (offline || place.issue != null) return null
     if (place.feed.stale(now)) return null
     val schedule = place.feed.schedule ?: return null
@@ -432,7 +433,8 @@ private suspend fun reconcileAllHomes(
     var anyEnabled = false
     var combined: CalendarSyncResult? = null
     for (index in household.places.indices) {
-        if (!household.places[index].calendarSync) continue
+        val place = household.places[index]
+        if (!place.calendarSync || place.useManual) continue
         anyEnabled = true
         val result = reconcileHome(household, index, now, backend, currentHousehold)
         combined = if (combined == null) result else combineResults(combined, result)
@@ -534,7 +536,7 @@ private suspend fun reconcileHome(
     currentHousehold: (suspend () -> Household?)?,
 ): CalendarSyncResult {
     val place = household.places.getOrNull(index) ?: return disabled()
-    if (!place.calendarSync) return disabled()
+    if (!place.calendarSync || place.useManual) return disabled()
     val calendarId = place.calendarSyncId ?: return disabled()
     val key = place.calendarSyncKey() ?: return disabled()
     val placeSelection = place.calendarSyncSelection() ?: return disabled()

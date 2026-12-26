@@ -140,6 +140,9 @@ internal data class Place(
     val calendarSyncAccount: String = "",
     val calendarSyncAccountType: String = "",
     val calendarSyncOwner: String = "",
+    val manualSchedule: ManualSchedule? = null,
+    val useManual: Boolean = false,
+    val manualReminders: Boolean = false,
 )
 
 internal fun Place.label(words: Words, index: Int): String {
@@ -167,7 +170,7 @@ internal data class Household(
     fun needsRefresh(now: Long): Boolean =
         !demo &&
             places.any { place ->
-                if (place.account == null) return@any false
+                if (place.account == null || place.useManual) return@any false
                 val schedule = place.feed.schedule
                 place.feed.status != SyncStatus.FRESH ||
                     place.issue != null ||
@@ -180,43 +183,75 @@ internal data class Household(
         if (!notify) return emptyList()
         val words = Words(language)
         val reminders = places.flatMapIndexed { index, place ->
+            val manual = place.useManual
+            val stale = if (manual) false else (place.feed.stale(now) || offline)
             place.scheduledAlerts(now).map { reminder ->
                 val label = place.label(words, index)
-                val stale = place.feed.stale(now) || offline
                 when (reminder.kind) {
                     ReminderKind.START -> {
-                        val prefix = if (demo) words.sample else words.next
-                        val note = if (stale) words.stale else words.next
-                        Alert(
-                            "$index-${reminder.id}",
-                            reminder.at,
-                            "$prefix · $label",
-                            "$note · ${words.window(reminder.outage)}",
-                        )
+                        if (manual) {
+                            Alert(
+                                "$index-${reminder.id}",
+                                reminder.at,
+                                "${words.manualTitle} · $label",
+                                "${words.manualTitle} · ${words.window(reminder.outage)}",
+                            )
+                        } else {
+                            val prefix = if (demo) words.sample else words.next
+                            val note = if (stale) words.stale else words.next
+                            Alert(
+                                "$index-${reminder.id}",
+                                reminder.at,
+                                "$prefix · $label",
+                                "$note · ${words.window(reminder.outage)}",
+                            )
+                        }
                     }
                     ReminderKind.END -> {
-                        val prefix =
-                            if (demo) "${words.sample} · ${words.scheduledWindowEnded}"
-                            else words.scheduledWindowEnded
-                        val schedule = place.feed.schedule
-                        val body =
-                            if (schedule != null) {
-                                words.endReminderBody(reminder.outage, schedule.checkedAt, stale)
-                            } else {
-                                words.notRestoredProof
-                            }
-                        Alert("$index-${reminder.id}", reminder.at, "$prefix · $label", body)
+                        if (manual) {
+                            Alert(
+                                "$index-${reminder.id}",
+                                reminder.at,
+                                "${words.manualTitle} · ${words.scheduledWindowEnded} · $label",
+                                words.manualEndReminderBody(reminder.outage),
+                            )
+                        } else {
+                            val prefix =
+                                if (demo) "${words.sample} · ${words.scheduledWindowEnded}"
+                                else words.scheduledWindowEnded
+                            val schedule = place.feed.schedule
+                            val body =
+                                if (schedule != null) {
+                                    words.endReminderBody(
+                                        reminder.outage,
+                                        schedule.checkedAt,
+                                        stale,
+                                    )
+                                } else {
+                                    words.notRestoredProof
+                                }
+                            Alert("$index-${reminder.id}", reminder.at, "$prefix · $label", body)
+                        }
                     }
                     ReminderKind.BRIEFING -> {
-                        val prefix =
-                            if (demo) "${words.sample} · ${words.tomorrowOutagesTitle}"
-                            else words.tomorrowOutagesTitle
-                        Alert(
-                            "$index-${reminder.id}",
-                            reminder.at,
-                            "$prefix · $label",
-                            words.briefingBody(reminder.outages, stale),
-                        )
+                        if (manual) {
+                            Alert(
+                                "$index-${reminder.id}",
+                                reminder.at,
+                                "${words.manualTitle} · ${words.tomorrowOutagesTitle} · $label",
+                                "${words.manualTitle} · ${words.briefingBody(reminder.outages, stale = false)}",
+                            )
+                        } else {
+                            val prefix =
+                                if (demo) "${words.sample} · ${words.tomorrowOutagesTitle}"
+                                else words.tomorrowOutagesTitle
+                            Alert(
+                                "$index-${reminder.id}",
+                                reminder.at,
+                                "$prefix · $label",
+                                words.briefingBody(reminder.outages, stale),
+                            )
+                        }
                     }
                 }
             }
@@ -277,7 +312,9 @@ internal fun save(platform: Platform, value: Household) {
 }
 
 fun connected(platform: Platform) =
-    load(platform).let { !it.demo && it.places.any { p -> p.account != null } }
+    load(platform).let { state ->
+        !state.demo && state.places.any { it.account != null && !it.useManual }
+    }
 
 fun pending(platform: Platform, now: Long) = load(platform).alerts(now)
 
@@ -324,6 +361,7 @@ internal suspend fun syncWithFetcher(
     val targets =
         initial.places
             .mapNotNull { place ->
+                if (place.useManual) return@mapNotNull null
                 val account = place.account ?: return@mapNotNull null
                 if (onlyBill != null && account.bill != onlyBill) return@mapNotNull null
                 account
@@ -354,12 +392,15 @@ internal suspend fun syncWithFetcher(
     var hasGenericChange = false
     val places =
         state.places.mapIndexedNotNull { index, place ->
+            if (place.useManual) return@mapIndexedNotNull place
             val account = place.account ?: return@mapIndexedNotNull place
             val key = account.bill to account.token
             val result = results[key] ?: return@mapIndexedNotNull place
             if (
                 initial.places.none {
-                    it.account?.bill == account.bill && it.account.token == account.token
+                    !it.useManual &&
+                        it.account?.bill == account.bill &&
+                        it.account.token == account.token
                 }
             ) {
                 return@mapIndexedNotNull place
@@ -463,21 +504,25 @@ internal suspend fun syncWithFetcher(
 
 private data class ChangeMessage(val label: String, val detail: String)
 
-private data class WatchEntry(val index: Int, val place: Place, val next: Outage?)
+private data class WatchEntry(
+    val index: Int,
+    val place: Place,
+    val next: Outage?,
+    val hasSchedule: Boolean,
+)
 
 private fun Household.watchEntry(now: Long): WatchEntry? {
     if (places.isEmpty()) return null
     val entries = places.mapIndexed { index, place ->
-        val next = place.feed.schedule?.outages?.filter { it.end > now }?.minByOrNull { it.start }
-        WatchEntry(index, place, next)
+        val schedule = place.effectiveFeed(now).schedule
+        val next = schedule?.outages?.filter { it.end > now }?.minByOrNull { it.start }
+        WatchEntry(index, place, next, schedule != null)
     }
     val upcoming =
         entries
             .mapNotNull { entry -> entry.next?.let { entry to it } }
             .minByOrNull { it.second.start }
-    return upcoming?.first
-        ?: entries.firstOrNull { it.place.feed.schedule != null }
-        ?: entries.first()
+    return upcoming?.first ?: entries.firstOrNull { it.hasSchedule } ?: entries.first()
 }
 
 internal fun Household.watchHome(now: Long): Place? = watchEntry(now)?.place
@@ -492,16 +537,24 @@ internal fun watchSummary(state: Household, now: Long): String {
     if (state.places.isEmpty()) return ""
     val words = Words(state.language)
     val chosen = state.watchEntry(now) ?: return ""
-    val schedule = chosen.place.feed.schedule ?: return words.noSchedule
-    val stale = state.offline || chosen.place.feed.stale(now)
+    val manual = chosen.place.useManual
+    val feed = chosen.place.effectiveFeed(now)
+    val schedule = feed.schedule ?: return words.noSchedule
+    val stale = !manual && (state.offline || feed.stale(now))
     val window = chosen.next?.let { words.date(tehranDate(it.start)) + " " + words.window(it) }
     val sample = if (state.demo) words.sample + " · " else ""
     val label = if (state.places.size > 1) words.changePlace(chosen.index) + " · " else ""
+    val status =
+        when {
+            manual -> words.manualTitle
+            stale -> words.stale
+            else -> words.checked
+        }
+    val statusTime = if (manual) "" else " " + words.time(schedule.checkedAt)
     return sample +
         label +
         (window ?: if (stale) words.noSchedule else words.empty) +
         "\n" +
-        (if (stale) words.stale else words.checked) +
-        " " +
-        words.time(schedule.checkedAt)
+        status +
+        statusTime
 }

@@ -235,7 +235,7 @@ internal fun Household.withTelegramSandbox(index: Int, enabled: Boolean): Househ
     if (index !in places.indices) return this
     val place = places[index]
     if (place.integrations.telegramSandbox == enabled) return this
-    if (enabled && (demo || offline || place.account == null)) return this
+    if (enabled && (demo || offline || place.account == null || place.useManual)) return this
     return copy(
         places =
             places.mapIndexed { i, p ->
@@ -251,6 +251,7 @@ internal fun Household.withTelegramSandbox(index: Int, enabled: Boolean): Househ
 internal fun Household.withWebhookUrl(index: Int, raw: String): Household {
     if (index !in places.indices) return this
     val place = places[index]
+    if (place.useManual) return this
     if (raw.isEmpty()) {
         if (place.integrations.webhookUrl.isEmpty() && !place.integrations.homeAssistantWebhook) {
             return this
@@ -297,7 +298,14 @@ internal fun Household.withHomeAssistantWebhook(index: Int, enabled: Boolean): H
     if (index !in places.indices) return this
     val place = places[index]
     if (place.integrations.homeAssistantWebhook == enabled) return this
-    if (enabled && (demo || offline || place.account == null || !place.integrations.webhookValid)) {
+    if (
+        enabled &&
+            (demo ||
+                offline ||
+                place.account == null ||
+                place.useManual ||
+                !place.integrations.webhookValid)
+    ) {
         return this
     }
     return copy(
@@ -320,7 +328,7 @@ internal fun Household.withLastTelegramSandbox(
     if (demo || offline || index !in places.indices) return this
     if (payload.isBlank() || payload.length > INTEGRATION_SANDBOX_MAX_LEN) return this
     val place = places[index]
-    if (place.account == null || !place.integrations.telegramSandbox) return this
+    if (place.account == null || place.useManual || !place.integrations.telegramSandbox) return this
     return copy(
         places =
             places.mapIndexed { i, p ->
@@ -386,7 +394,7 @@ internal fun Household.eligibleIntegrationReminder(
     if (demo || offline || !notify) return null
     val index = alert.id.substringBefore('-').toIntOrNull() ?: return null
     val place = places.getOrNull(index) ?: return null
-    if (place.account == null || !place.integrations.anyEnabled) return null
+    if (place.account == null || place.useManual || !place.integrations.anyEnabled) return null
     if (place.issue != null || place.feed.stale(now)) return null
     if (!place.reminderAllowed(now)) return null
     val reminders = place.scheduledReminders(alert.at)

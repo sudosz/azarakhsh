@@ -27,7 +27,7 @@ internal fun OutageHistoryPanel(
 ) {
     if (!platform.outageHistorySupported || state.demo || state.offline) return
     val place = state.places.getOrNull(index) ?: return
-    if (place.account == null) return
+    if (place.account == null || place.useManual) return
     key(index, place.billId) {
         var confirmClear by remember { mutableStateOf(false) }
         var confirmDisable by remember { mutableStateOf(false) }

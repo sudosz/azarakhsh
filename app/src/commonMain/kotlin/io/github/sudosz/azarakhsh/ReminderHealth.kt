@@ -27,6 +27,8 @@ internal data class ReminderHealthInfo(
     val feedUsable: Boolean,
     val offsetsUsable: Boolean,
     val timingUsable: Boolean,
+    val manual: Boolean = false,
+    val manualRemindersOff: Boolean = false,
 )
 
 private val Words.notificationsOff
@@ -83,22 +85,34 @@ internal fun reminderHealth(
     now: Long,
 ): ReminderHealthInfo? {
     val place = state.places.getOrNull(index) ?: return null
-    val schedule = place.feed.schedule
+    val manual = place.useManual
+    val selected = place.effectiveFeed(now)
+    val schedule = selected.schedule
     val feedUsable =
-        schedule != null &&
-            schedule.from < schedule.until &&
-            place.feed.status != SyncStatus.UNKNOWN &&
-            place.feed.status != SyncStatus.REVOKED
+        if (manual) {
+            schedule != null && schedule.from < schedule.until && schedule.isValid()
+        } else {
+            schedule != null &&
+                schedule.from < schedule.until &&
+                selected.status != SyncStatus.UNKNOWN &&
+                selected.status != SyncStatus.REVOKED
+        }
     val offsetsUsable = place.offsets.any { it >= 0 }
     val timingUsable = offsetsUsable || place.remindAtEnd || place.eveningBriefing
-    val next = if (feedUsable && timingUsable) place.scheduledAlerts(now).firstOrNull() else null
-    val stale = state.offline || place.feed.stale(now)
+    val manualRemindersOff = manual && !place.manualReminders
+    val next =
+        if (feedUsable && timingUsable && !manualRemindersOff) {
+            place.scheduledAlerts(now).firstOrNull()
+        } else {
+            null
+        }
+    val stale = if (manual) false else state.offline || selected.stale(now)
     val status =
         when {
             !platform.notificationsSupported -> ReminderHealthStatus.UNSUPPORTED
             !state.notify -> ReminderHealthStatus.OFF
             !platform.enabled() -> ReminderHealthStatus.PERMISSION
-            !feedUsable || !timingUsable -> ReminderHealthStatus.NO_TIMING
+            !feedUsable || !timingUsable || manualRemindersOff -> ReminderHealthStatus.NO_TIMING
             stale -> ReminderHealthStatus.STALE
             next == null -> ReminderHealthStatus.NONE_DUE
             else -> ReminderHealthStatus.NEXT
@@ -108,10 +122,12 @@ internal fun reminderHealth(
         next = next,
         stale = stale,
         approximate = platform.approximate,
-        lastBackgroundSync = place.lastBackgroundSync,
+        lastBackgroundSync = if (manual) null else place.lastBackgroundSync,
         feedUsable = feedUsable,
         offsetsUsable = offsetsUsable,
         timingUsable = timingUsable,
+        manual = manual,
+        manualRemindersOff = manualRemindersOff,
     )
 }
 
@@ -136,6 +152,8 @@ internal fun reminderHealthLines(w: Words, info: ReminderHealthInfo): List<Strin
                 if (info.stale) lines += w.stale
             } else if (!info.feedUsable) {
                 lines += w.noSchedule
+            } else if (info.manualRemindersOff) {
+                lines += w.manualRemindersOff
             } else if (!info.timingUsable) {
                 lines += w.noReminderTimes
             } else if (info.stale) {
@@ -151,13 +169,22 @@ internal fun reminderHealthLines(w: Words, info: ReminderHealthInfo): List<Strin
             else if (info.feedUsable && info.timingUsable) lines += w.noUpcomingSaved
         }
         ReminderHealthStatus.NO_TIMING -> {
-            lines += if (!info.feedUsable) w.noSchedule else w.noReminderTimes
+            lines +=
+                when {
+                    !info.feedUsable -> w.noSchedule
+                    info.manualRemindersOff -> w.manualRemindersOff
+                    else -> w.noReminderTimes
+                }
         }
         ReminderHealthStatus.NONE_DUE -> lines += w.noUpcoming
         ReminderHealthStatus.NEXT -> nextLine(saved = false)
     }
-    info.lastBackgroundSync?.let { at ->
-        lines += "${w.backgroundSync} · ${w.date(tehranDate(at))} ${w.time(at)}"
+    if (info.manual) {
+        lines += w.manualTitle
+    } else {
+        info.lastBackgroundSync?.let { at ->
+            lines += "${w.backgroundSync} · ${w.date(tehranDate(at))} ${w.time(at)}"
+        }
     }
     return lines
 }

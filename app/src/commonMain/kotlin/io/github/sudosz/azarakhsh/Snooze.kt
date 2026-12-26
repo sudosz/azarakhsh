@@ -65,7 +65,7 @@ private fun Household.snoozePlace(
     if (!notify || offline || places.size != placeCount) return null
     val index = alertId.substringBefore('-').toIntOrNull() ?: return null
     val place = places.getOrNull(index) ?: return null
-    if (!place.allowSnooze || place.feed.stale(now)) return null
+    if (!place.allowSnooze || place.selectedFeedStale(now)) return null
     val reminder = snoozeMatch(alertId, index, place, alertAt) ?: return null
     val target = reminder.outage.start
     if (target <= now || target != targetStart) return null
@@ -90,7 +90,7 @@ internal fun Household.planSnooze(
     if (records.any { it.alertId == alert.id }) return null
     val index = alert.id.substringBefore('-').toIntOrNull() ?: return null
     val place = places.getOrNull(index) ?: return null
-    if (!place.allowSnooze || place.feed.stale(now)) return null
+    if (!place.allowSnooze || place.selectedFeedStale(now)) return null
     val reminder = snoozeMatch(alert.id, index, place, alert.at) ?: return null
     val target = reminder.outage.start
     if (target <= now || !place.reminderAllowed(now)) return null

@@ -31,7 +31,7 @@ internal fun CalendarSyncPanel(
     if (!platform.calendarSyncSupported) return
     if (state.demo || state.offline) return
     val place = state.places.getOrNull(index) ?: return
-    if (place.account == null) return
+    if (place.account == null || place.useManual) return
     key(index, place.billId) {
         val currentState by rememberUpdatedState(state)
         var busy by remember { mutableStateOf(false) }

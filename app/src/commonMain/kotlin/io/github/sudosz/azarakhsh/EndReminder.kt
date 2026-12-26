@@ -19,8 +19,11 @@ internal fun Household.withEndReminder(index: Int, enabled: Boolean): Household 
  */
 internal fun Place.scheduledEndReminders(now: Long): List<Reminder> {
     if (!remindAtEnd) return emptyList()
-    val feed = feed
-    if (feed.status == SyncStatus.UNKNOWN || feed.status == SyncStatus.REVOKED) return emptyList()
+    if (useManual && !manualReminders) return emptyList()
+    val feed = effectiveFeed(now)
+    if (!useManual && (feed.status == SyncStatus.UNKNOWN || feed.status == SyncStatus.REVOKED)) {
+        return emptyList()
+    }
     val schedule = feed.schedule ?: return emptyList()
     if (schedule.from >= schedule.until) return emptyList()
     return schedule.outages

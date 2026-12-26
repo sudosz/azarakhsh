@@ -14,16 +14,22 @@ internal data class WidgetView(
 internal val Words.widgetOffline
     get() = choose("آفلاین", "Offline", "Çevrimdışı")
 
-private fun Feed.widgetSchedule(): Schedule? {
-    if (status == SyncStatus.UNKNOWN || status == SyncStatus.REVOKED) return null
-    return schedule?.takeIf { it.isValid() }
+private fun Place.widgetSchedule(now: Long): Schedule? {
+    if (useManual) {
+        val selected = effectiveFeed(now)
+        if (selected.status == SyncStatus.REVOKED) return null
+        return selected.schedule?.takeIf { it.isValid() }
+    }
+    if (feed.status == SyncStatus.UNKNOWN || feed.status == SyncStatus.REVOKED) return null
+    return feed.schedule?.takeIf { it.isValid() }
 }
 
 private data class WidgetHome(
     val index: Int,
-    val place: Place,
     val usable: Schedule?,
     val outOfDate: Boolean,
+    val manual: Boolean,
+    val checkedAt: Long?,
 )
 
 private fun WidgetHome.next(now: Long): Outage? =
@@ -44,6 +50,11 @@ private fun widgetStatus(words: Words, offline: Boolean, stale: Boolean): String
         .takeIf { it.isNotEmpty() }
         ?.joinToString(" · ")
 
+private fun Place.widgetOutOfDate(now: Long, usable: Schedule?): Boolean =
+    if (useManual) usable == null else feed.schedule != null && feed.stale(now)
+
+private fun Place.widgetCheckedAt(): Long? = if (useManual) null else feed.schedule?.checkedAt
+
 /**
  * Resolves the home screen widget's visible, privacy-safe text from cached shared state.
  *
@@ -56,11 +67,13 @@ internal fun widgetView(state: Household, now: Long): WidgetView {
     val words = Words(state.language)
     val homes =
         state.places.mapIndexed { index, place ->
+            val usable = place.widgetSchedule(now)
             WidgetHome(
                 index = index,
-                place = place,
-                usable = place.feed.widgetSchedule(),
-                outOfDate = place.feed.schedule != null && place.feed.stale(now),
+                usable = usable,
+                outOfDate = place.widgetOutOfDate(now, usable),
+                manual = place.useManual,
+                checkedAt = place.widgetCheckedAt(),
             )
         }
     val upcoming =
@@ -80,20 +93,25 @@ internal fun widgetView(state: Household, now: Long): WidgetView {
             title = title,
             demo = demo,
             headline = "${words.changePlace(home.index)} · ${words.changeWindow(outage)}",
-            status = widgetStatus(words, state.offline, home.outOfDate),
-            checked = checkedLine(words, home.place.feed.schedule?.checkedAt),
+            status =
+                if (home.manual) words.manualTitle
+                else widgetStatus(words, state.offline, home.outOfDate),
+            checked = checkedLine(words, home.checkedAt),
         )
     }
 
     val allFresh =
-        homes.isNotEmpty() && homes.all { it.usable != null && !state.offline && !it.outOfDate }
+        homes.isNotEmpty() &&
+            homes.all {
+                it.usable != null && !it.outOfDate && (it.manual || !state.offline)
+            }
     if (allFresh) {
-        val oldestChecked = homes.mapNotNull { it.place.feed.schedule?.checkedAt }.minOrNull()
+        val oldestChecked = homes.filterNot { it.manual }.mapNotNull { it.checkedAt }.minOrNull()
         return WidgetView(
             title = title,
             demo = demo,
             headline = words.empty,
-            status = null,
+            status = if (homes.all { it.manual }) words.manualTitle else null,
             checked = checkedLine(words, oldestChecked),
         )
     }
@@ -106,7 +124,9 @@ internal fun widgetView(state: Household, now: Long): WidgetView {
         title = title,
         demo = demo,
         headline = words.noSchedule,
-        status = widgetStatus(words, state.offline, home?.outOfDate == true),
-        checked = checkedLine(words, home?.place?.feed?.schedule?.checkedAt),
+        status =
+            if (home?.manual == true) words.manualTitle
+            else widgetStatus(words, state.offline, home?.outOfDate == true),
+        checked = checkedLine(words, home?.checkedAt),
     )
 }

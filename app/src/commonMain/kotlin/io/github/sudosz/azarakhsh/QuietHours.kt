@@ -63,8 +63,11 @@ internal fun Place.reminderAllowed(at: Long): Boolean = !isPausedAt(at) && !isQu
  * before [Place.pausedUntil], so later reminders remain scheduled and the pause expires
  * automatically while offline.
  */
-internal fun Place.scheduledReminders(now: Long): List<Reminder> =
-    plan(feed, now, offsets).filter { reminderAllowed(it.at) }
+internal fun Place.scheduledReminders(now: Long): List<Reminder> {
+    if (useManual && !manualReminders) return emptyList()
+    val source = if (useManual) effectiveFeed(now).forManualPlanning() else feed
+    return plan(source, now, offsets).filter { reminderAllowed(it.at) }
+}
 
 internal fun Household.withQuietHours(index: Int, start: Int?, end: Int?): Household {
     if (index !in places.indices) return this

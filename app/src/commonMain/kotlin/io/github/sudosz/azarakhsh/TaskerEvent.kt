@@ -31,7 +31,7 @@ internal fun Household.withTaskerEvent(index: Int, enabled: Boolean): Household 
     if (index !in places.indices) return this
     val place = places[index]
     if (place.taskerEvent == enabled) return this
-    if (enabled && (demo || offline || place.account == null)) return this
+    if (enabled && (demo || offline || place.account == null || place.useManual)) return this
     return copy(
         places =
             places.mapIndexed { i, p ->
@@ -64,7 +64,7 @@ internal fun Household.canSendTaskerEvent(
     if (demo || offline || !notify) return false
     val index = alert.id.substringBefore('-').toIntOrNull() ?: return false
     val place = places.getOrNull(index) ?: return false
-    if (place.account == null || !place.taskerEvent) return false
+    if (place.account == null || place.useManual || !place.taskerEvent) return false
     if (place.issue != null || place.feed.stale(now)) return false
     if (!place.reminderAllowed(now)) return false
     val reminders = place.scheduledReminders(alert.at)
