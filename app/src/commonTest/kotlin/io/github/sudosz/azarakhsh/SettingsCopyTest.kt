@@ -1,6 +1,9 @@
 package io.github.sudosz.azarakhsh
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.style.TextDecoration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,18 +14,27 @@ class SettingsCopyTest {
     @Test
     fun settingsCreditUsesExactCopyAndClickableAuthorLink() {
         assertEquals("Made with ❤️ by sudosz", SETTINGS_CREDIT)
-        assertEquals("GPL-3.0-only", SETTINGS_CODE_LICENSE)
-        assertEquals("Vazirmatn · SIL OFL 1.1", SETTINGS_FONT_LICENSE)
         for (language in Language.entries) {
             assertEquals(SETTINGS_CREDIT, Words(language).credit, language.name)
         }
 
-        val credit = settingsCreditAnnotatedString()
+        val credit = settingsCreditAnnotatedString(lightColorScheme())
         assertEquals("Made with ❤️ by sudosz", credit.text)
         val link = credit.getLinkAnnotations(0, credit.length).single()
         assertEquals("https://github.com/sudosz", assertIs<LinkAnnotation.Url>(link.item).url)
         assertEquals("Made with ❤️ by sudosz".indexOf("sudosz"), link.start)
         assertEquals("Made with ❤️ by sudosz".length, link.end)
+    }
+
+    @Test
+    fun authorLinkHasVisibleFocusWithoutAnUnderline() {
+        for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
+            val credit = settingsCreditAnnotatedString(scheme)
+            val styles = credit.getLinkAnnotations(0, credit.length).single().item.styles
+            assertEquals(TextDecoration.None, styles?.style?.textDecoration)
+            assertEquals(scheme.primary, styles?.focusedStyle?.background)
+            assertEquals(scheme.onPrimary, styles?.focusedStyle?.color)
+        }
     }
 
     @Test

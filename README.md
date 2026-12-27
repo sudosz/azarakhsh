@@ -189,3 +189,5 @@ CI verifies built package and bundle versions before upload or release.
 Created and maintained by **sudosz**. Copyright © 2026 sudosz.
 
 Source code is licensed under [GPL-3.0-only](LICENSE). The bundled Vazirmatn font is distributed under the SIL Open Font License 1.1; see [Vazirmatn-OFL.txt](app/src/commonMain/composeResources/files/Vazirmatn-OFL.txt).
+
+The Settings footer links to the author. When distributing builds, include the GPL text, the font copyright and license, and all required third-party notices. The author link does not replace these notices.

@@ -594,53 +594,30 @@ internal fun Settings(
     }
 }
 
-/** Keeps Latin attribution lines centered and Bidi-correct in every interface direction. */
 @Composable
 private fun SettingsCredit() {
-    val linkStyles =
-        TextLinkStyles(
-            style =
-                SpanStyle(
-                    color = colors.primary,
-                    fontWeight = FontWeight.Bold,
-                    textDecoration = TextDecoration.Underline,
-                ),
-        )
-    val latinCentered = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
-    Column(
+    Text(
+        settingsCreditAnnotatedString(colors),
         Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            settingsCreditAnnotatedString(linkStyles),
-            Modifier.fillMaxWidth(),
-            color = colors.onSurfaceVariant,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            style = latinCentered,
-        )
-        Text(
-            SETTINGS_CODE_LICENSE,
-            Modifier.fillMaxWidth(),
-            color = colors.onSurfaceVariant,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            style = latinCentered,
-        )
-        Text(
-            SETTINGS_FONT_LICENSE,
-            Modifier.fillMaxWidth(),
-            color = colors.onSurfaceVariant,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            style = latinCentered,
-        )
-    }
+        color = colors.onSurfaceVariant,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+        style = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+    )
 }
 
-internal fun settingsCreditAnnotatedString(linkStyles: TextLinkStyles? = null): AnnotatedString =
+internal fun settingsCreditAnnotatedString(scheme: ColorScheme): AnnotatedString =
     buildAnnotatedString {
+        val linkStyles =
+            TextLinkStyles(
+                style =
+                    SpanStyle(
+                        color = scheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.None,
+                    ),
+                focusedStyle = SpanStyle(color = scheme.onPrimary, background = scheme.primary),
+            )
         append(SETTINGS_CREDIT_PREFIX)
         withLink(LinkAnnotation.Url(SETTINGS_AUTHOR_URL, linkStyles)) {
             append(SETTINGS_AUTHOR)

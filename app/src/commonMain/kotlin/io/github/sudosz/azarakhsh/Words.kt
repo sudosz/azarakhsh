@@ -4,8 +4,6 @@ internal const val SETTINGS_CREDIT_PREFIX = "Made with ❤️ by "
 internal const val SETTINGS_AUTHOR = "sudosz"
 internal const val SETTINGS_AUTHOR_URL = "https://github.com/sudosz"
 internal const val SETTINGS_CREDIT = "Made with ❤️ by sudosz"
-internal const val SETTINGS_CODE_LICENSE = "GPL-3.0-only"
-internal const val SETTINGS_FONT_LICENSE = "Vazirmatn · SIL OFL 1.1"
 
 internal enum class Language(val label: String) {
     FA("فارسی"),
