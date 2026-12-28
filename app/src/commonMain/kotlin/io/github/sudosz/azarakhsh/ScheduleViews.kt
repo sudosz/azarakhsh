@@ -71,14 +71,20 @@ internal fun Today(
             Column(Modifier.fillMaxWidth().padding(20.dp, 20.dp, 20.dp, 130.dp)) {
                 when {
                     stale -> {
-                        Heading(
-                            when {
-                                feed.status == SyncStatus.EXPIRED -> w.expired
-                                schedule == null -> w.noSchedule
-                                else -> w.stale
-                            },
-                        )
-                        Text(place.issue?.let(w::describe) ?: w.unavailable)
+                        if (
+                            feed.status == SyncStatus.EXPIRED || place.issue == FetchIssue.SESSION
+                        ) {
+                            TextButton(onClick = signIn) {
+                                Text(
+                                    w.expired,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        } else {
+                            Heading(if (schedule == null) w.noSchedule else w.stale)
+                            Text(place.issue?.let(w::describe) ?: w.unavailable)
+                        }
                     }
                     manualUnavailable -> {
                         Heading(w.noSchedule)
@@ -176,8 +182,7 @@ internal fun Today(
                 color = colors.onSurfaceVariant,
                 fontSize = 12.sp,
             )
-            if (feed.status == SyncStatus.EXPIRED) TextButton(onClick = signIn) { Text(w.connect) }
-            else
+            if (feed.status != SyncStatus.EXPIRED && place.issue != FetchIssue.SESSION)
                 TextButton(onClick = refresh, enabled = !busy && !state.offline) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp)) else Text(w.refresh)
                 }
