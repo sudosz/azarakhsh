@@ -22,7 +22,10 @@ kotlin {
     }
 
     sourceSets {
-        val androidAcceptance by creating { kotlin.srcDir("src/androidAcceptance/kotlin") }
+        val androidAcceptance by creating {
+            kotlin.srcDir("src/androidAcceptance/kotlin")
+            dependencies { implementation("io.ktor:ktor-client-mock:3.1.3") }
+        }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation("io.ktor:ktor-client-core:3.1.3")
