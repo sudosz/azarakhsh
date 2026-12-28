@@ -211,6 +211,17 @@ internal class Words(val language: Language) {
                 "Güncellenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
             )
 
+    // A transport error alone says nothing about the user's egress country.
+    fun loginError(stage: Connection.Stage, cause: Exception): String {
+        if (stage == Connection.Stage.BILL || cause !is io.ktor.utils.io.errors.IOException)
+            return connectionError(stage)
+        return choose(
+            "اتصال برقرار نشد. لطفاً دوباره تلاش کنید.",
+            "Couldn’t connect. Please try again.",
+            "Bağlantı kurulamadı. Lütfen tekrar deneyin.",
+        )
+    }
+
     fun connectionError(stage: Connection.Stage) =
         when (stage) {
             Connection.Stage.PHONE ->
