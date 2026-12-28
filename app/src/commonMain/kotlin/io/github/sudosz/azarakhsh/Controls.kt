@@ -613,6 +613,12 @@ private fun SettingsCredit() {
 
 internal fun settingsCreditAnnotatedString(scheme: ColorScheme): AnnotatedString =
     buildAnnotatedString {
+        val active =
+            SpanStyle(
+                color = scheme.onPrimary,
+                background = scheme.primary,
+                textDecoration = TextDecoration.None,
+            )
         val linkStyles =
             TextLinkStyles(
                 style =
@@ -621,7 +627,8 @@ internal fun settingsCreditAnnotatedString(scheme: ColorScheme): AnnotatedString
                         fontWeight = FontWeight.Bold,
                         textDecoration = TextDecoration.None,
                     ),
-                focusedStyle = SpanStyle(color = scheme.onPrimary, background = scheme.primary),
+                focusedStyle = active,
+                pressedStyle = active,
             )
         append(SETTINGS_CREDIT_PREFIX)
         withLink(LinkAnnotation.Url(SETTINGS_AUTHOR_URL, linkStyles)) {
