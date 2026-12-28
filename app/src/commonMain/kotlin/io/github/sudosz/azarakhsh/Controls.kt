@@ -34,7 +34,6 @@ internal fun Field(
     value: String,
     length: Int,
     enabled: Boolean,
-    secret: Boolean = false,
     change: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -49,14 +48,11 @@ internal fun Field(
         textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
         enabled = enabled,
         singleLine = true,
-        keyboardOptions =
-            KeyboardOptions(
-                keyboardType = if (secret) KeyboardType.NumberPassword else KeyboardType.Number,
-            ),
-        visualTransformation =
-            if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
 }
+
+internal val LocalSignInProvider = staticCompositionLocalOf { provider }
 
 @Composable
 internal fun SignIn(
@@ -70,10 +66,10 @@ internal fun SignIn(
     connect: (List<Place>) -> Unit,
 ) {
     var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf(TextFieldValue()) }
 
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var expired by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val browser = LocalUriHandler.current
@@ -83,7 +79,8 @@ internal fun SignIn(
         Button(demo, Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(w.demo) }
         return
     }
-    val flow = remember { Connection(provider, existing) }
+    val service = LocalSignInProvider.current
+    val flow = remember(service, existing) { Connection(service, existing) }
     var stage by remember { mutableStateOf(flow.stage) }
     Heading(
         when (stage) {
@@ -95,11 +92,18 @@ internal fun SignIn(
     when (stage) {
         Connection.Stage.PHONE -> {
             Text(w.intro)
-            Field(w.phone, phone, 11, !busy) { phone = it }
+            Field(w.phone, phone, 11, !busy) {
+                phone = it
+                error = null
+                expired = false
+            }
             Text(w.notice, color = colors.onSurfaceVariant, fontSize = 13.sp)
         }
         Connection.Stage.CODE -> {
-            Field(w.code, code, 8, !busy, secret = true) { code = it }
+            VerificationCodeField(code, w.code, !busy) {
+                code = it
+                error = null
+            }
         }
         Connection.Stage.BILL ->
             BillPicker(
@@ -110,6 +114,7 @@ internal fun SignIn(
                 { busy = it },
                 {
                     stage = flow.stage
+                    code = TextFieldValue()
                     expired = true
                 },
                 connect,
@@ -120,8 +125,8 @@ internal fun SignIn(
             {
                 flow.reset()
                 stage = flow.stage
-                code = ""
-                error = false
+                code = TextFieldValue()
+                error = null
             },
             enabled = !busy,
         ) {
@@ -129,33 +134,33 @@ internal fun SignIn(
         }
     }
     if (expired) Text(w.expired, color = colors.error)
-    else if (error) Text(w.connectionError(stage), color = colors.error)
+    else error?.let { Text(it, color = colors.error) }
     if (stage != Connection.Stage.BILL) {
         val valid =
             when (stage) {
                 Connection.Stage.PHONE -> phone.length == 11 && phone.startsWith("09")
-                Connection.Stage.CODE -> code.length in 4..8
+                Connection.Stage.CODE -> code.text.length in 4..8
                 Connection.Stage.BILL -> false
             }
         Button(
             onClick = {
                 expired = false
                 busy = true
-                error = false
+                error = null
                 scope.launch {
                     try {
                         when (stage) {
                             Connection.Stage.PHONE -> flow.request(phone)
-                            Connection.Stage.CODE -> flow.verify(code)
+                            Connection.Stage.CODE -> flow.verify(code.text)
                             Connection.Stage.BILL -> Unit
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
-                        error = true
+                    } catch (failure: Exception) {
+                        error = w.loginError(stage, failure)
                     } finally {
                         stage = flow.stage
-                        if (stage != Connection.Stage.CODE) code = ""
+                        if (stage != Connection.Stage.CODE) code = TextFieldValue()
                         busy = false
                     }
                 }
@@ -608,6 +613,12 @@ private fun SettingsCredit() {
 
 internal fun settingsCreditAnnotatedString(scheme: ColorScheme): AnnotatedString =
     buildAnnotatedString {
+        val active =
+            SpanStyle(
+                color = scheme.onPrimary,
+                background = scheme.primary,
+                textDecoration = TextDecoration.None,
+            )
         val linkStyles =
             TextLinkStyles(
                 style =
@@ -616,7 +627,8 @@ internal fun settingsCreditAnnotatedString(scheme: ColorScheme): AnnotatedString
                         fontWeight = FontWeight.Bold,
                         textDecoration = TextDecoration.None,
                     ),
-                focusedStyle = SpanStyle(color = scheme.onPrimary, background = scheme.primary),
+                focusedStyle = active,
+                pressedStyle = active,
             )
         append(SETTINGS_CREDIT_PREFIX)
         withLink(LinkAnnotation.Url(SETTINGS_AUTHOR_URL, linkStyles)) {

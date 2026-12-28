@@ -32,6 +32,8 @@ class SettingsCopyTest {
             val credit = settingsCreditAnnotatedString(scheme)
             val styles = credit.getLinkAnnotations(0, credit.length).single().item.styles
             assertEquals(TextDecoration.None, styles?.style?.textDecoration)
+            assertEquals(TextDecoration.None, styles?.focusedStyle?.textDecoration)
+            assertEquals(TextDecoration.None, styles?.pressedStyle?.textDecoration)
             assertEquals(scheme.primary, styles?.focusedStyle?.background)
             assertEquals(scheme.onPrimary, styles?.focusedStyle?.color)
         }

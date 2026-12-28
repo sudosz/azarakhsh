@@ -14,5 +14,10 @@
                 <action android:name="io.github.sudosz.azarakhsh.acceptance.FIXTURE" />
             </intent-filter>
         </receiver>
+        <activity
+            android:name=".SignInFixtureActivity"
+            android:permission="android.permission.DUMP"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
