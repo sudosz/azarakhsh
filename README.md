@@ -9,15 +9,15 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-45555f" alt="GPL-3.0-only"></a>
   </p>
   <p>
-    <a href="https://github.com/sudosz/azarakhsh/releases/download/v0.2.3/azarakhsh-v0.2.3-app-signed.apk"><strong>دانلود اندروید · Android</strong></a>
-    &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/download/v0.2.3/azarakhsh-v0.2.3-wear-signed.apk">Wear OS</a>
-    &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/tag/v0.2.3">Desktop downloads, release notes and checksums</a>
+    <a href="https://github.com/sudosz/azarakhsh/releases/download/v0.2.4/azarakhsh-v0.2.4-app-signed.apk"><strong>دانلود اندروید · Android</strong></a>
+    &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/download/v0.2.4/azarakhsh-v0.2.4-wear-signed.apk">Wear OS</a>
+    &nbsp; · &nbsp; <a href="https://github.com/sudosz/azarakhsh/releases/tag/v0.2.4">Desktop downloads, release notes and checksums</a>
   </p>
 </div>
 
-> **v0.2.3 is available.** Download signed Android and Wear OS APKs and Linux, Windows or macOS desktop packages from the [release page](https://github.com/sudosz/azarakhsh/releases/tag/v0.2.3). Manual schedules work without provider sign-in. Connected provider access is experimental; check [Barghe Man](https://bargheman.com/profile/blackout/my-blackouts) for confirmed schedules. The screenshots below use fictional data.
+> **v0.2.4 is available.** Download signed Android and Wear OS APKs and Linux, Windows or macOS desktop packages from the [release page](https://github.com/sudosz/azarakhsh/releases/tag/v0.2.4). Manual schedules work without provider sign-in. Connected provider access is experimental; check [Barghe Man](https://bargheman.com/profile/blackout/my-blackouts) for confirmed schedules. The screenshots below use fictional data.
 
-<p dir="rtl"><strong>نسخهٔ ۰٫۲٫۳ منتشر شد.</strong> می‌توانید برنامهٔ خاموشی را دستی ثبت کنید. اتصال به ارائه‌دهنده آزمایشی است و تصاویر زیر دادهٔ نمونه دارند. برای تأیید برنامهٔ واقعی، <a href="https://bargheman.com/profile/blackout/my-blackouts">برق من</a> را بررسی کنید.</p>
+<p dir="rtl"><strong>نسخهٔ ۰٫۲٫۴ منتشر شد.</strong> می‌توانید برنامهٔ خاموشی را دستی ثبت کنید. اتصال به ارائه‌دهنده آزمایشی است و تصاویر زیر دادهٔ نمونه دارند. برای تأیید برنامهٔ واقعی، <a href="https://bargheman.com/profile/blackout/my-blackouts">برق من</a> را بررسی کنید.</p>
 
 <div align="center">
   <img src="screenshots/today-fa.png" alt="Persian Today screen with a sample outage countdown above the Tehran skyline" width="31%">
@@ -39,7 +39,7 @@ Azarakhsh is a Persian-first household power-outage planner for **Tehran time** 
 
 | Build | How to get it | What it is |
 | --- | --- | --- |
-| **Current release · v0.2.3** | [Android APK](https://github.com/sudosz/azarakhsh/releases/download/v0.2.3/azarakhsh-v0.2.3-app-signed.apk) · [Wear OS APK](https://github.com/sudosz/azarakhsh/releases/download/v0.2.3/azarakhsh-v0.2.3-wear-signed.apk) · [Desktop packages and SHA-256 checksums](https://github.com/sudosz/azarakhsh/releases/tag/v0.2.3) | Signed mobile APKs, manual schedules, and experimental connected mode. Desktop installers are not OS-signed/notarized. iOS and watchOS remain source/simulator only. |
+| **Current release · v0.2.4** | [Android APK](https://github.com/sudosz/azarakhsh/releases/download/v0.2.4/azarakhsh-v0.2.4-app-signed.apk) · [Wear OS APK](https://github.com/sudosz/azarakhsh/releases/download/v0.2.4/azarakhsh-v0.2.4-wear-signed.apk) · [Desktop packages and SHA-256 checksums](https://github.com/sudosz/azarakhsh/releases/tag/v0.2.4) | Signed mobile APKs, manual schedules, and experimental connected mode. Desktop installers are not OS-signed/notarized. iOS and watchOS remain source/simulator only. |
 | **Offline preview · Build 2** (`preview-0.1.0-2`) | [Android APK](https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Phone.apk) · [Wear OS APK](https://github.com/sudosz/azarakhsh/releases/download/preview-0.1.0-2/Azarakhsh-Wear.apk) · [release notes and checksums](https://github.com/sudosz/azarakhsh/releases/tag/preview-0.1.0-2) | Earlier standalone demo snapshot with fictional schedules and reminders. Phone APK has no `INTERNET` permission or sign-in. Not the current source tree. |
 | **Current source** (`main`, [version metadata](apple/Version.xcconfig)) | [Build from source](#build-from-source) | Build the preview APKs, connected debug APKs or desktop app. The Apple project requires macOS and Xcode. |
 
@@ -55,7 +55,7 @@ Azarakhsh is a Persian-first household power-outage planner for **Tehran time** 
 
 ## Optional features
 
-These options describe the current source and v0.2.3 where supported, not the earlier downloadable Build 2. Features marked *connected* require provider sign-in. You can set reminders per home. Saved reminders can still fire when a refresh fails; check **Last checked** before relying on the times.
+These options describe the current source and v0.2.4 where supported, not the earlier downloadable Build 2. Features marked *connected* require provider sign-in. You can set reminders per home. Saved reminders can still fire when a refresh fails; check **Last checked** before relying on the times.
 
 ### Reminders and planning
 
