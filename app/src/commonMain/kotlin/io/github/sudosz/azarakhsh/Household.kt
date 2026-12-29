@@ -174,6 +174,25 @@ internal data class Household(
 ) {
     fun reset() = Household(language = language, light = light, theme = theme)
 
+    /**
+     * Copy safe for plain local storage: no provider accounts, bill identifiers, saved home names
+     * or integration secrets (webhook URLs, last sandbox payloads), and provider feeds marked
+     * expired so credentials can never be replayed from disk.
+     */
+    fun withoutCredentials(): Household =
+        copy(
+            places =
+                places.map {
+                    it.copy(
+                        account = null,
+                        billId = null,
+                        name = "",
+                        integrations = IntegrationSettings(),
+                        feed = it.feed.copy(status = SyncStatus.EXPIRED),
+                    )
+                },
+        )
+
     fun needsRefresh(now: Long): Boolean =
         !demo &&
             places.any { place ->

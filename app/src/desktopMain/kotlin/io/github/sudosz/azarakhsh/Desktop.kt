@@ -14,7 +14,9 @@ import org.jetbrains.compose.resources.painterResource
 
 private class DesktopPlatform(private val tray: TrayState, private val supported: Boolean) :
     Platform {
-    private val storage = Preferences.userRoot().node("io/github/sudosz/azarakhsh")
+    private val storage = DesktopStateStore()
+    // The small tray boolean stays on Preferences; only the state payload moved to the file.
+    private val prefs = Preferences.userRoot().node("io/github/sudosz/azarakhsh")
     private val timer = Executors.newSingleThreadScheduledExecutor {
         Thread(it, "reminders").apply { isDaemon = true }
     }
@@ -24,7 +26,7 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
     override val canConnect = true
     override val notificationsSupported = supported
     var language by mutableStateOf(runCatching { load(this).language }.getOrDefault(Language.FA))
-    var trayStatus by mutableStateOf(supported && trayStatusEnabled(storage))
+    var trayStatus by mutableStateOf(supported && trayStatusEnabled(prefs))
         private set
 
     var trayView by
@@ -33,7 +35,7 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
         )
         private set
 
-    override fun read(): String? = session ?: storage.get("home", null)
+    override fun read(): String? = session ?: storage.read()
 
     override fun save(value: String) {
         val state = kotlinx.serialization.json.Json.decodeFromString<Household>(value)
@@ -42,20 +44,9 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
             else
                 kotlinx.serialization.json.Json.encodeToString(
                     Household.serializer(),
-                    state.copy(
-                        places =
-                            state.places.map {
-                                it.copy(
-                                    account = null,
-                                    billId = null,
-                                    name = "",
-                                    feed = it.feed.copy(status = SyncStatus.EXPIRED),
-                                )
-                            },
-                    ),
+                    state.withoutCredentials(),
                 )
-        storage.put("home", local)
-        storage.flush()
+        storage.write(local)
         session = value
         language = state.language
         trayView = trayStatusView(state, trayStatus, supported, nowMs())
@@ -63,7 +54,7 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
 
     fun changeTrayStatus(enabled: Boolean) {
         if (!supported) return
-        setTrayStatusEnabled(storage, enabled)
+        setTrayStatusEnabled(prefs, enabled)
         trayStatus = enabled
         refreshTray()
     }
