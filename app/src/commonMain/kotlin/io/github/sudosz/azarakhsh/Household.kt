@@ -13,6 +13,13 @@ import kotlinx.serialization.json.Json
 interface Platform {
     fun read(): String?
 
+    /**
+     * True when [read] returned null because local storage could not be read (a keychain or
+     * storage error), not because nothing is saved yet. Callers must then retry the read instead
+     * of treating the state as empty and persisting over real saved data.
+     */
+    fun readFailed(): Boolean = false
+
     fun save(value: String)
 
     fun schedule(alerts: List<Alert>)
@@ -302,9 +309,64 @@ internal fun Feed.stale(now: Long) =
 
 internal fun nowMs() = Clock.System.now().toEpochMilliseconds()
 
-internal fun load(platform: Platform): Household =
-    platform.read()?.let { Json.decodeFromString<Household>(it) }
-        ?: Household(theme = ThemeMode.SYSTEM)
+/** Outcome of reading persisted household state, keeping "nothing saved yet" apart from errors. */
+internal sealed interface HouseholdRead {
+    /** A household decoded from local storage. */
+    data class Loaded(val value: Household) : HouseholdRead
+
+    /** Local storage could not be read or decoded. Retry; never treat this as an empty state. */
+    data object Failed : HouseholdRead
+
+    /** Nothing saved yet: an empty household is the real first-run state. */
+    data object Absent : HouseholdRead
+}
+
+/**
+ * Reads persisted state with the absent/error distinction. [load] deliberately stays lenient for
+ * background callers; interactive flows must use this so a failed read can never be persisted as
+ * an empty household.
+ */
+internal fun readHousehold(platform: Platform): HouseholdRead {
+    val raw =
+        try {
+            platform.read()
+        } catch (_: Exception) {
+            return HouseholdRead.Failed
+        }
+    if (raw == null) {
+        return if (platform.readFailed()) HouseholdRead.Failed else HouseholdRead.Absent
+    }
+    return try {
+        HouseholdRead.Loaded(Json.decodeFromString<Household>(raw))
+    } catch (_: Exception) {
+        HouseholdRead.Failed
+    }
+}
+
+/**
+ * Base household for connecting a newly signed-in account: the loaded household, or the empty
+ * first-run household when nothing is saved yet. Null when storage failed to read, so a failed
+ * read can never become the basis of a fresh sign-in that persists over real saved data.
+ */
+internal fun HouseholdRead.orEmptyIfAbsent(): Household? =
+    when (this) {
+        is HouseholdRead.Loaded -> value
+        HouseholdRead.Absent -> Household(theme = ThemeMode.SYSTEM)
+        HouseholdRead.Failed -> null
+    }
+
+/**
+ * Lenient for background callers, but fail closed on a reported read error: an unreadable store
+ * must never look like an empty household that a caller then persists or schedules over.
+ */
+internal fun load(platform: Platform): Household {
+    val raw = platform.read()
+    if (raw == null) {
+        check(!platform.readFailed()) { "local storage read failed" }
+        return Household(theme = ThemeMode.SYSTEM)
+    }
+    return Json.decodeFromString<Household>(raw)
+}
 
 internal fun save(platform: Platform, value: Household) {
     platform.save(Json.encodeToString(value))

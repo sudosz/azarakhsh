@@ -23,9 +23,11 @@ private data class ManualEditorTarget(val index: Int?)
 
 @Composable
 fun Azarakhsh(platform: Platform, resume: Int = 0) {
-    val initial = remember { runCatching { load(platform) } }
+    val initial = remember { readHousehold(platform) }
     var state by remember {
-        mutableStateOf(initial.getOrDefault(Household(theme = ThemeMode.SYSTEM)))
+        mutableStateOf(
+            (initial as? HouseholdRead.Loaded)?.value ?: Household(theme = ThemeMode.SYSTEM),
+        )
     }
     var now by remember { mutableLongStateOf(nowMs()) }
     var tab by remember { mutableIntStateOf(0) }
@@ -33,13 +35,21 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     var busy by remember { mutableStateOf(false) }
     var accountIndex by remember { mutableStateOf<Int?>(null) }
     var reconnect by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(initial.isFailure) }
+    var error by remember { mutableStateOf(initial is HouseholdRead.Failed) }
+    var loadFailed by remember { mutableStateOf(initial is HouseholdRead.Failed) }
     var manualEditor by remember { mutableStateOf<ManualEditorTarget?>(null) }
     var pendingManualUse by remember { mutableStateOf<Pair<Int, ManualSchedule>?>(null) }
     val words = Words(state.language)
     val scope = rememberCoroutineScope()
-    fun set(value: Household) {
-        try {
+
+    // A failed load blocks every write until a later read succeeds, so a transient read error can
+    // never persist an empty household over real saved data.
+    fun set(value: Household): Boolean {
+        if (loadFailed) {
+            error = true
+            return false
+        }
+        return try {
             save(platform, value)
             state = value
             error = false
@@ -51,8 +61,10 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                 manualEditor = null
                 pendingManualUse = null
             }
+            true
         } catch (e: Exception) {
             error = true
+            false
         }
     }
     suspend fun check(onlyBill: String? = null) {
@@ -78,8 +90,13 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                 )
             } else {
                 sync(platform, onlyBill = onlyBill)
-                state = load(platform)
-                if (place !in state.places.indices) place = 0
+                when (val current = readHousehold(platform)) {
+                    is HouseholdRead.Loaded -> {
+                        state = current.value
+                        if (place !in state.places.indices) place = 0
+                    }
+                    else -> error = true
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -92,21 +109,33 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     LaunchedEffect(platform, resume) {
         runCatching { refresh(platform) }.onFailure { error = true }
     }
-    LaunchedEffect(platform, state.places.map { it.billId }) {
+    LaunchedEffect(platform, state.places.map { it.billId }, loadFailed) {
         var lastAttempt = 0L
         while (isActive) {
             now = nowMs()
-            if (!state.demo && !busy && state.places.isNotEmpty()) {
-                val saved = runCatching { load(platform) }.getOrNull()
-                if (saved == null) {
-                    error = true
-                    delay(15000)
-                    continue
-                }
-                state = saved
-                if (now - lastAttempt > 3600000 && state.needsRefresh(now)) {
-                    lastAttempt = now
-                    check()
+            if (!state.demo && !busy && (state.places.isNotEmpty() || loadFailed)) {
+                when (val read = runCatching { readHousehold(platform) }.getOrNull()) {
+                    is HouseholdRead.Loaded -> {
+                        loadFailed = false
+                        error = false
+                        state = read.value
+                        if (now - lastAttempt > 3600000 && state.needsRefresh(now)) {
+                            lastAttempt = now
+                            check()
+                        }
+                    }
+                    is HouseholdRead.Absent -> {
+                        // Nothing persisted yet: the empty first-run state is real and writable.
+                        loadFailed = false
+                        error = false
+                    }
+                    else -> {
+                        // Transient read error: keep retrying, never treat it as empty.
+                        loadFailed = true
+                        error = true
+                        delay(15000)
+                        continue
+                    }
                 }
             }
             delay(15000)
@@ -237,12 +266,14 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                         { set(state.simulate(nowMs())) },
                                         state.places,
                                         { connected ->
-                                            val current = runCatching { load(platform) }.getOrNull()
-                                            if (current == null) {
+                                            val base = readHousehold(platform).orEmptyIfAbsent()
+                                            if (base == null) {
                                                 error = true
+                                                loadFailed = true
                                                 return@SignIn
                                             }
-                                            set(current.withHomes(connected))
+                                            loadFailed = false
+                                            set(base.withHomes(connected))
                                             if (error) return@SignIn
                                             place =
                                                 state.places

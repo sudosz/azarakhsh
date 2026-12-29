@@ -2,13 +2,21 @@ import Foundation
 import Security
 import AzarakhshKit
 
+/// Result of one keychain read, decided under a single lock so the data and the failure status
+/// can never be observed separately and race a concurrent read.
+enum KeychainLoadResult {
+    case absent
+    case loaded(String)
+    case failed
+}
+
 /// Small Keychain wrapper for the shared app state. No provider credentials in NSUserDefaults.
 enum KeychainStore {
     private static let service = "io.github.sudosz.azarakhsh"
     private static let account = "state"
     private static let lock = NSLock()
 
-    static func load() -> String? {
+    static func readState() -> KeychainLoadResult {
         lock.lock()
         defer { lock.unlock() }
         let query: [String: Any] = [
@@ -20,8 +28,19 @@ enum KeychainStore {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        switch status {
+        case errSecSuccess:
+            // Corrupt or unreadable data is a read error, never "nothing saved yet": callers must
+            // retry instead of persisting an empty household over it.
+            guard let data = item as? Data, let string = String(data: data, encoding: .utf8) else {
+                return .failed
+            }
+            return .loaded(string)
+        case errSecItemNotFound:
+            return .absent
+        default:
+            return .failed
+        }
     }
 
     @discardableResult
@@ -57,8 +76,15 @@ enum KeychainStore {
 
 /// Load/store callbacks handed to Kotlin before the first Compose invocation.
 final class KeychainStateStore: NSObject, IosStateStore {
-    func load() -> String? {
-        KeychainStore.load()
+    func readState() -> IosStateRead {
+        switch KeychainStore.readState() {
+        case .absent:
+            return IosStateRead(payload: nil, failed: false)
+        case .loaded(let string):
+            return IosStateRead(payload: string, failed: false)
+        case .failed:
+            return IosStateRead(payload: nil, failed: true)
+        }
     }
 
     func save(value_ value: String) -> Bool {

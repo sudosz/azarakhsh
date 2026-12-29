@@ -24,10 +24,14 @@ private const val TEST_ID = "azarakhsh.test"
 
 /** Swift Keychain callbacks registered before the first Compose invocation. */
 interface IosStateStore {
-    fun load(): String?
+    /** One atomic keychain read under a single lock: absent, loaded or failed. */
+    fun readState(): IosStateRead
 
     fun save(value: String): Boolean
 }
+
+/** Result of a single atomic keychain read; [payload] is null when absent or failed. */
+class IosStateRead(val payload: String?, val failed: Boolean)
 
 /** Completion callback for a background sync pass. */
 interface IosSyncCallback {
@@ -40,10 +44,12 @@ interface IosSyncCallback {
  */
 object IosPlatform : Platform {
     private var store: IosStateStore? = null
+    private var lastRead: IosStateRead? = null
     private val center = UNUserNotificationCenter.currentNotificationCenter()
 
     fun configure(store: IosStateStore) {
         this.store = store
+        lastRead = null
         checkAuthorization()
     }
 
@@ -54,7 +60,17 @@ object IosPlatform : Platform {
     override val approximate: Boolean
         get() = false
 
-    override fun read(): String? = store?.load()
+    override fun read(): String? {
+        val read = store?.readState()
+        lastRead = read
+        return read?.payload
+    }
+
+    override fun readFailed(): Boolean {
+        val s = store ?: return true
+        val read = lastRead ?: s.readState().also { lastRead = it }
+        return read.failed
+    }
 
     override fun save(value: String) {
         check(store?.save(value) == true)
@@ -97,7 +113,7 @@ object IosPlatform : Platform {
             if (granted) {
                 iosScope.launch {
                     // Recompute from saved state so newly permitted alerts are queued.
-                    refresh(IosPlatform)
+                    runCatching { refresh(IosPlatform) }
                 }
             }
         }
