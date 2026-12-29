@@ -39,14 +39,7 @@ private class DesktopPlatform(private val tray: TrayState, private val supported
 
     override fun save(value: String) {
         val state = kotlinx.serialization.json.Json.decodeFromString<Household>(value)
-        val local =
-            if (state.demo) value
-            else
-                kotlinx.serialization.json.Json.encodeToString(
-                    Household.serializer(),
-                    state.withoutCredentials(),
-                )
-        storage.write(local)
+        storage.write(sanitizedHouseholdJson(value))
         session = value
         language = state.language
         trayView = trayStatusView(state, trayStatus, supported, nowMs())

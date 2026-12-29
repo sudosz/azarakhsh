@@ -172,7 +172,10 @@ internal data class Household(
      * or integration secrets (webhook URLs, last sandbox payloads), and provider feeds marked
      * expired so credentials can never be replayed from disk.
      */
-    fun withoutCredentials(): Household =
+    fun withoutCredentials(): Household = credentialFree(preserveFeed = false)
+
+    /** Credential-free copy; [preserveFeed] keeps feed freshness markers (demo display data). */
+    internal fun credentialFree(preserveFeed: Boolean): Household =
         copy(
             places =
                 places.map {
@@ -181,7 +184,9 @@ internal data class Household(
                         billId = null,
                         name = "",
                         integrations = IntegrationSettings(),
-                        feed = it.feed.copy(status = SyncStatus.EXPIRED),
+                        feed =
+                            if (preserveFeed) it.feed
+                            else it.feed.copy(status = SyncStatus.EXPIRED),
                     )
                 },
         )
@@ -320,6 +325,19 @@ internal fun Feed.stale(now: Long) =
         now >= schedule.until
 
 internal fun nowMs() = Clock.System.now().toEpochMilliseconds()
+
+/**
+ * Encodes [value] for plain local storage: decoded first so malformed input fails loudly, then
+ * re-encoded credential-free. Demo states keep their sample feeds (their freshness markers are part
+ * of the demo display) while still shedding accounts, names and integration secrets.
+ */
+internal fun sanitizedHouseholdJson(value: String): String {
+    val state = Json.decodeFromString<Household>(value)
+    return Json.encodeToString(
+        Household.serializer(),
+        state.credentialFree(preserveFeed = state.demo),
+    )
+}
 
 /** Outcome of reading persisted household state, keeping "nothing saved yet" apart from errors. */
 internal sealed interface HouseholdRead {

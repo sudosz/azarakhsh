@@ -2,6 +2,7 @@ package io.github.sudosz.azarakhsh
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.prefs.Preferences
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.writeText
@@ -11,8 +12,9 @@ import kotlinx.serialization.json.Json
 
 /**
  * Regression coverage for the versioned desktop state file: long payloads beyond the Preferences
- * 8192-byte limit, recoverable legacy migration, and no stale fallback on a corrupt file. All
- * Preferences access uses a synthetic test node that is removed after each test.
+ * 8192-character limit, validated and scrubbed legacy migration, no stale fallback on a corrupt
+ * file, and atomic replacement that preserves the previous file when a write fails. All Preferences
+ * access uses a synthetic test node that is removed after each test.
  */
 class DesktopStateStoreTest {
     private fun withStore(
@@ -61,12 +63,74 @@ class DesktopStateStoreTest {
     }
 
     @Test
+    fun migrationScrubsFakeSecretsFromALegacyPayload() {
+        val directory = createTempDirectory("azarakhsh-state-test")
+        val legacy =
+            Preferences.userRoot().node("io/github/sudosz/azarakhsh-test-state").apply { clear() }
+        try {
+            val place =
+                Place(
+                    feed = Feed(),
+                    account = Account("SECRET-TOKEN-777", "9998887776665"),
+                    name = "Private villa",
+                    integrations =
+                        IntegrationSettings(
+                            homeAssistantWebhook = true,
+                            webhookUrl = "https://hooks.example.com/secret-path",
+                            lastSandboxPayload = """{"private":true}""",
+                        ),
+                )
+            val legacyValue =
+                Json.encodeToString(Household(language = Language.EN, places = listOf(place)))
+            legacy.put(LEGACY_HOME_KEY, legacyValue)
+            val migrated = assertNotNull(DesktopStateStore(legacy, directory).read())
+            assertNull(legacy.get(LEGACY_HOME_KEY, null))
+            for (secret in
+                listOf(
+                    "SECRET-TOKEN-777",
+                    "9998887776665",
+                    "Private villa",
+                    "secret-path",
+                    "private",
+                )) {
+                assertFalse(secret in migrated, migrated)
+            }
+            val loaded = Json.decodeFromString<Household>(migrated)
+            val copied = loaded.places.single()
+            assertNull(copied.account)
+            assertNull(copied.billId)
+            assertEquals("", copied.name)
+            assertEquals(IntegrationSettings(), copied.integrations)
+            assertEquals(SyncStatus.EXPIRED, copied.feed.status)
+        } finally {
+            legacy.removeNode()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun malformedLegacyStaysUntouchedAndNoFileIsWritten() {
+        val directory = createTempDirectory("azarakhsh-state-test")
+        val legacy =
+            Preferences.userRoot().node("io/github/sudosz/azarakhsh-test-state").apply { clear() }
+        try {
+            legacy.put(LEGACY_HOME_KEY, "{not json")
+            assertFailsWith<Exception> { DesktopStateStore(legacy, directory).read() }
+            assertEquals("{not json", legacy.get(LEGACY_HOME_KEY, null))
+            assertFalse(Files.exists(directory.resolve("state-v1.json")))
+        } finally {
+            legacy.removeNode()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun failedMigrationKeepsLegacyPreferencesForARetry() {
         val directory = createTempDirectory("azarakhsh-state-test")
         val legacy =
             Preferences.userRoot().node("io/github/sudosz/azarakhsh-test-state").apply { clear() }
         try {
-            val payload = "legacy-payload"
+            val payload = Json.encodeToString(Household(language = Language.TR))
             legacy.put(LEGACY_HOME_KEY, payload)
             // The state path is occupied by a regular file, so the migration write fails.
             val blocker = directory.resolve("not-a-dir")
@@ -130,9 +194,42 @@ class DesktopStateStoreTest {
                 it.write("second")
                 assertEquals("second", it.read())
                 Files.list(directory).use { list ->
-                    assertEquals(0L, list.filter { entry -> ".tmp" in entry.fileName.toString() }.count())
+                    assertEquals(
+                        0L,
+                        list.filter { entry -> ".tmp" in entry.fileName.toString() }.count(),
+                    )
                 }
             }
+        } finally {
+            legacy.removeNode()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedReplacementPreservesThePreviousFile() {
+        val directory = createTempDirectory("azarakhsh-state-test")
+        val legacy =
+            Preferences.userRoot().node("io/github/sudosz/azarakhsh-test-state").apply { clear() }
+        try {
+            val store = DesktopStateStore(legacy, directory)
+            store.write("old-payload")
+            assertEquals("old-payload", store.read())
+            if (!Files.getFileStore(directory).supportsFileAttributeView("posix")) {
+                // Directory write permissions cannot be revoked on this file system.
+                return
+            }
+            val permissions = Files.getPosixFilePermissions(directory)
+            try {
+                Files.setPosixFilePermissions(
+                    directory,
+                    PosixFilePermissions.fromString("r-xr-xr-x"),
+                )
+                assertFailsWith<Exception> { store.write("new-payload") }
+            } finally {
+                Files.setPosixFilePermissions(directory, permissions)
+            }
+            assertEquals("old-payload", store.read())
         } finally {
             legacy.removeNode()
             directory.toFile().deleteRecursively()
