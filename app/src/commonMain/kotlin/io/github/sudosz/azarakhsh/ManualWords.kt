@@ -290,6 +290,14 @@ internal val Words.manualErrorLimit
             "En fazla giriş sayısına ulaşıldı.",
         )
 
+internal val Words.manualSaveFailed
+    get() =
+        choose(
+            "ذخیره نشد. تغییرات شما از بین نرفته؛ دوباره تلاش کنید.",
+            "Save failed. Your changes are kept; try again.",
+            "Kaydedilemedi. Değişiklikleriniz korunuyor; tekrar deneyin.",
+        )
+
 internal val Words.manualEveryDay
     get() = choose("هر روز", "Every day", "Her gün")
 

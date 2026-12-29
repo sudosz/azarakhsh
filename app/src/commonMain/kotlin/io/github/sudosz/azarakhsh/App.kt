@@ -39,6 +39,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     var loadFailed by remember { mutableStateOf(initial is HouseholdRead.Failed) }
     var manualEditor by remember { mutableStateOf<ManualEditorTarget?>(null) }
     var pendingManualUse by remember { mutableStateOf<Pair<Int, ManualSchedule>?>(null) }
+    var pendingSaveFailed by remember { mutableStateOf(false) }
     val words = Words(state.language)
     val scope = rememberCoroutineScope()
 
@@ -180,28 +181,37 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                     val index = editorTarget.index
                                     if (index == null) {
                                         val next = state.addManualHome("", schedule)
-                                        if (next !== state) {
-                                            set(next)
+                                        if (next !== state && set(next)) {
                                             place = next.places.lastIndex
                                             tab = 0
                                             manualEditor = null
+                                            true
+                                        } else {
+                                            false
                                         }
                                     } else {
                                         val currentPlace = state.places.getOrNull(index)
                                         if (currentPlace == null) {
                                             manualEditor = null
+                                            true
                                         } else if (!currentPlace.useManual) {
                                             pendingManualUse = index to schedule
+                                            true
                                         } else {
-                                            set(state.withManualSchedule(index, schedule))
-                                            place = index
-                                            manualEditor = null
+                                            val saved =
+                                                set(state.withManualSchedule(index, schedule))
+                                            if (saved) {
+                                                place = index
+                                                manualEditor = null
+                                            }
+                                            saved
                                         }
                                     }
                                 },
                                 onCancel = {
                                     manualEditor = null
                                     pendingManualUse = null
+                                    pendingSaveFailed = false
                                 },
                             )
                         }
@@ -209,20 +219,42 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                     val pending = pendingManualUse
                     if (pending != null) {
                         AlertDialog(
-                            onDismissRequest = { pendingManualUse = null },
+                            onDismissRequest = {
+                                pendingManualUse = null
+                                pendingSaveFailed = false
+                            },
                             title = { Text(words.manualUseTitle) },
-                            text = { Text(words.manualUseBody) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(words.manualUseBody)
+                                    if (pendingSaveFailed) {
+                                        Text(
+                                            words.manualSaveFailed,
+                                            color = colors.error,
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                }
+                            },
                             confirmButton = {
                                 TextButton(
                                     onClick = {
                                         val applied =
                                             state.withManualSchedule(pending.first, pending.second)
                                         if (applied !== state) {
-                                            set(applied)
-                                            place = pending.first
+                                            if (set(applied)) {
+                                                place = pending.first
+                                                pendingManualUse = null
+                                                manualEditor = null
+                                                pendingSaveFailed = false
+                                            } else {
+                                                pendingSaveFailed = true
+                                            }
+                                        } else {
+                                            pendingManualUse = null
+                                            manualEditor = null
+                                            pendingSaveFailed = false
                                         }
-                                        pendingManualUse = null
-                                        manualEditor = null
                                     },
                                 ) {
                                     Text(words.manualUseConfirm)

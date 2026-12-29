@@ -389,7 +389,10 @@ internal fun load(platform: Platform): Household {
 
 internal fun save(platform: Platform, value: Household) {
     platform.save(Json.encodeToString(value))
-    platform.schedule(value.alerts(nowMs()))
+    // Persistence is authoritative: a scheduling failure must never turn a successful save into
+    // an error, or the editor would report failure for data that was already stored. The alerts
+    // are recomputed on the next save or refresh.
+    runCatching { platform.schedule(value.alerts(nowMs())) }
 }
 
 fun connected(platform: Platform) =

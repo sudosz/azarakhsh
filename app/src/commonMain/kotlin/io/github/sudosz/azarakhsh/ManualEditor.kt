@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.datetime.LocalDate
 
-private enum class ManualError {
+internal enum class ManualError {
     TIME,
     SAME_TIME,
     OVERNIGHT_NEEDED,
@@ -39,6 +39,7 @@ private enum class ManualError {
     DUPLICATE_RULE,
     LIMIT,
     INVALID_SCHEDULE,
+    SAVE_FAILED,
 }
 
 private data class WeeklyForm(
@@ -72,11 +73,18 @@ private data class OverrideForm(
     val intervalError: ManualError? = null,
 )
 
+/**
+ * Persists [this] through [persist] and reports the outcome: null means the save succeeded and the
+ * editor may close; [ManualError.SAVE_FAILED] keeps the editor open with the draft intact.
+ */
+internal fun ManualSchedule.saveFeedback(persist: (ManualSchedule) -> Boolean): ManualError? =
+    if (persist(this)) null else ManualError.SAVE_FAILED
+
 @Composable
 internal fun ManualEditor(
     w: Words,
     initial: ManualSchedule,
-    onSave: (ManualSchedule) -> Unit,
+    onSave: (ManualSchedule) -> Boolean,
     onCancel: () -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
@@ -910,12 +918,12 @@ internal fun ManualEditor(
             ) {
                 Button(
                     onClick = {
-                        if (draft.isValid()) {
-                            saveError = null
-                            onSave(draft)
-                        } else {
-                            saveError = ManualError.INVALID_SCHEDULE
-                        }
+                        saveError =
+                            if (draft.isValid()) {
+                                draft.saveFeedback(onSave)
+                            } else {
+                                ManualError.INVALID_SCHEDULE
+                            }
                     },
                     modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                 ) {
@@ -957,6 +965,7 @@ private fun FormError(w: Words, error: ManualError) {
             ManualError.DUPLICATE_RULE -> w.manualErrorDuplicateRule
             ManualError.LIMIT -> w.manualErrorLimit
             ManualError.INVALID_SCHEDULE -> w.manualErrorInvalidSchedule
+            ManualError.SAVE_FAILED -> w.manualSaveFailed
         }
     Text(text, color = colors.error, fontSize = 12.sp)
 }
