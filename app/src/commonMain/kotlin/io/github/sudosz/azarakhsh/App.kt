@@ -93,10 +93,16 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                 sync(platform, onlyBill = onlyBill)
                 when (val current = readHousehold(platform)) {
                     is HouseholdRead.Loaded -> {
+                        loadFailed = false
                         state = current.value
                         if (place !in state.places.indices) place = 0
                     }
-                    else -> error = true
+                    is HouseholdRead.Absent -> error = true
+                    else -> {
+                        // A failed read blocks writes and keeps the retry loop running.
+                        error = true
+                        loadFailed = true
+                    }
                 }
             }
         } catch (cancelled: CancellationException) {

@@ -7,12 +7,12 @@ import kotlinx.serialization.json.Json
 /**
  * The failed-load contract behind the interactive read gate: a read error is never reported as an
  * empty household, so callers can retry instead of persisting an empty state over real saved data.
+ * Platforms signal read errors by throwing; null means the storage is genuinely absent.
  */
 class HouseholdReadTest {
     private class Device(
         private var data: String? = null,
         private val throwOnRead: Boolean = false,
-        private val nullWithError: Boolean = false,
         private var transientFailures: Int = 0,
     ) : Platform {
         override val canConnect = true
@@ -25,8 +25,6 @@ class HouseholdReadTest {
             if (throwOnRead) throw IllegalStateException("storage unreadable")
             return data
         }
-
-        override fun readFailed(): Boolean = nullWithError
 
         override fun save(value: String) {
             data = value
@@ -46,12 +44,6 @@ class HouseholdReadTest {
     @Test
     fun nothingSavedIsAbsentAndDistinctFromAReadError() {
         assertEquals(HouseholdRead.Absent, readHousehold(Device()))
-        // A keychain-style failure reports null data but must surface as a failure to retry.
-        assertEquals(HouseholdRead.Failed, readHousehold(Device(nullWithError = true)))
-    }
-
-    @Test
-    fun aThrowingReadIsFailed() {
         assertEquals(HouseholdRead.Failed, readHousehold(Device(throwOnRead = true)))
     }
 
@@ -81,7 +73,6 @@ class HouseholdReadTest {
         val empty = assertNotNull(readHousehold(Device()).orEmptyIfAbsent())
         assertEquals(Household(theme = ThemeMode.SYSTEM), empty)
         // A failed read must never become the basis of a fresh sign-in that persists over data.
-        assertNull(readHousehold(Device(nullWithError = true)).orEmptyIfAbsent())
         assertNull(readHousehold(Device(throwOnRead = true)).orEmptyIfAbsent())
         assertNull(readHousehold(Device("{broken")).orEmptyIfAbsent())
         val loaded = assertNotNull(readHousehold(Device(payload)).orEmptyIfAbsent())
@@ -89,8 +80,9 @@ class HouseholdReadTest {
     }
 
     @Test
-    fun lenientLoadFailsClosedOnAReportedReadError() {
-        assertFailsWith<IllegalStateException> { load(Device(nullWithError = true)) }
+    fun lenientLoadYieldsAnEmptyHouseholdOnlyForAbsentStorage() {
         assertEquals(Household(theme = ThemeMode.SYSTEM), load(Device()))
+        // Read errors propagate so background callers fail closed instead of acting on empty.
+        assertFailsWith<IllegalStateException> { load(Device(throwOnRead = true)) }
     }
 }

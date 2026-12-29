@@ -44,12 +44,10 @@ interface IosSyncCallback {
  */
 object IosPlatform : Platform {
     private var store: IosStateStore? = null
-    private var lastRead: IosStateRead? = null
     private val center = UNUserNotificationCenter.currentNotificationCenter()
 
     fun configure(store: IosStateStore) {
         this.store = store
-        lastRead = null
         checkAuthorization()
     }
 
@@ -60,16 +58,13 @@ object IosPlatform : Platform {
     override val approximate: Boolean
         get() = false
 
+    // Null means the keychain genuinely has no saved state; anything else throws so a failed
+    // read is never mistaken for an absent first-run state.
     override fun read(): String? {
-        val read = store?.readState()
-        lastRead = read
-        return read?.payload
-    }
-
-    override fun readFailed(): Boolean {
-        val s = store ?: return true
-        val read = lastRead ?: s.readState().also { lastRead = it }
-        return read.failed
+        val s = store ?: throw IllegalStateException("iOS state store is not configured")
+        val read = s.readState()
+        if (read.failed) throw IllegalStateException("iOS keychain read failed")
+        return read.payload
     }
 
     override fun save(value: String) {
