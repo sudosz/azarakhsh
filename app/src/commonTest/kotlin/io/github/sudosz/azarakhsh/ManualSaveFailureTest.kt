@@ -6,11 +6,14 @@ import kotlinx.serialization.json.Json
 
 /**
  * The manual editor save contract: a failed save reports localized feedback and keeps the draft,
- * and a successful persist is authoritative even when the alarm scheduling that follows it fails.
+ * and an interactive persist is authoritative with an explicit outcome when the reminder scheduling
+ * that follows it fails. Background sync keeps the strict save() behavior.
  */
 class ManualSaveFailureTest {
     private val schedule =
-        ManualSchedule(weekly = listOf(WeeklyInterval(setOf(1, 3), ManualInterval(9 * 60, 11 * 60))))
+        ManualSchedule(
+            weekly = listOf(WeeklyInterval(setOf(1, 3), ManualInterval(9 * 60, 11 * 60))),
+        )
 
     private fun device(persistFails: Boolean = false, scheduleFails: Boolean = false) =
         object : Platform {
@@ -37,10 +40,17 @@ class ManualSaveFailureTest {
             override fun test(title: String, body: String) = Unit
         }
 
+    private val household = Household(language = Language.EN)
+
     @Test
     fun aSuccessfulSaveReportsNoFeedbackAndPersistsTheDraft() {
         var persisted: ManualSchedule? = null
-        assertNull(schedule.saveFeedback { persisted = it; true })
+        assertNull(
+            schedule.saveFeedback {
+                persisted = it
+                true
+            },
+        )
         assertEquals(schedule, persisted)
     }
 
@@ -59,24 +69,44 @@ class ManualSaveFailureTest {
         val draft = schedule
         assertEquals(ManualError.SAVE_FAILED, draft.saveFeedback { false })
         var persisted: ManualSchedule? = null
-        assertNull(draft.saveFeedback { persisted = it; true })
+        assertNull(
+            draft.saveFeedback {
+                persisted = it
+                true
+            },
+        )
         assertEquals(draft, persisted)
     }
 
     @Test
-    fun aSchedulingFailureNeverTurnsASuccessfulSaveIntoAnError() {
+    fun anInteractiveSavePersistsAndReportsWhenSchedulingFails() {
         val device = device(scheduleFails = true)
-        val value = Household(language = Language.EN)
-        save(device, value)
-        assertEquals(Json.encodeToString(value), device.persisted)
+        assertEquals(SaveOutcome.SCHEDULING_FAILED, saveInteractive(device, household))
+        assertEquals(Json.encodeToString(household), device.persisted)
         assertEquals(0, device.scheduled)
+    }
+
+    @Test
+    fun anInteractiveSaveReportsSavedWhenSchedulingSucceeds() {
+        val device = device()
+        assertEquals(SaveOutcome.SAVED, saveInteractive(device, household))
+        assertEquals(Json.encodeToString(household), device.persisted)
+        assertEquals(1, device.scheduled)
     }
 
     @Test
     fun aPersistenceFailureStillFailsTheSaveAndSchedulesNothing() {
         val device = device(persistFails = true)
-        assertFailsWith<IllegalStateException> { save(device, Household(language = Language.EN)) }
+        assertFailsWith<IllegalStateException> { saveInteractive(device, household) }
         assertNull(device.persisted)
+        assertEquals(0, device.scheduled)
+    }
+
+    @Test
+    fun backgroundSaveStillPropagatesSchedulingFailures() {
+        val device = device(scheduleFails = true)
+        assertFailsWith<IllegalStateException> { save(device, household) }
+        assertEquals(Json.encodeToString(household), device.persisted)
         assertEquals(0, device.scheduled)
     }
 }

@@ -394,10 +394,29 @@ internal fun load(platform: Platform): Household =
 
 internal fun save(platform: Platform, value: Household) {
     platform.save(Json.encodeToString(value))
-    // Persistence is authoritative: a scheduling failure must never turn a successful save into
-    // an error, or the editor would report failure for data that was already stored. The alerts
-    // are recomputed on the next save or refresh.
-    runCatching { platform.schedule(value.alerts(nowMs())) }
+    platform.schedule(value.alerts(nowMs()))
+}
+
+/** Outcome of an interactive save: the household is persisted; reminders may not be rescheduled. */
+internal enum class SaveOutcome {
+    SAVED,
+    SCHEDULING_FAILED,
+}
+
+/**
+ * Interactive-save variant of [save]: persistence is authoritative. A reminder-scheduling failure
+ * is reported through [SaveOutcome] instead of failing the save, so stored data is never reported
+ * as lost and the UI can warn explicitly. Background sync keeps [save]'s strict behavior so its
+ * scheduling retries stay in place.
+ */
+internal fun saveInteractive(platform: Platform, value: Household): SaveOutcome {
+    platform.save(Json.encodeToString(value))
+    return try {
+        platform.schedule(value.alerts(nowMs()))
+        SaveOutcome.SAVED
+    } catch (_: Exception) {
+        SaveOutcome.SCHEDULING_FAILED
+    }
 }
 
 fun connected(platform: Platform) =

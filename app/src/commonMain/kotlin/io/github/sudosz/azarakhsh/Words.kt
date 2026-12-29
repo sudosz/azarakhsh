@@ -385,6 +385,14 @@ internal class Words(val language: Language) {
                 "Kayıtlı veriler okunamadı.",
             )
 
+    val remindersNotScheduled
+        get() =
+            choose(
+                "ذخیره شد، اما یادآوری‌ها به‌روز نشدند.",
+                "Saved, but reminders could not be updated.",
+                "Kaydedildi, ancak hatırlatıcılar güncellenemedi.",
+            )
+
     val watchRemindersTitle
         get() =
             choose(

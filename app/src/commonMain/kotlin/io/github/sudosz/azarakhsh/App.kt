@@ -40,6 +40,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
     var manualEditor by remember { mutableStateOf<ManualEditorTarget?>(null) }
     var pendingManualUse by remember { mutableStateOf<Pair<Int, ManualSchedule>?>(null) }
     var pendingSaveFailed by remember { mutableStateOf(false) }
+    var scheduleWarning by remember { mutableStateOf(false) }
     val words = Words(state.language)
     val scope = rememberCoroutineScope()
 
@@ -51,7 +52,7 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
             return false
         }
         return try {
-            save(platform, value)
+            scheduleWarning = saveInteractive(platform, value) == SaveOutcome.SCHEDULING_FAILED
             state = value
             error = false
             if (place !in state.places.indices) place = 0
@@ -198,8 +199,8 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                     } else {
                                         val currentPlace = state.places.getOrNull(index)
                                         if (currentPlace == null) {
-                                            manualEditor = null
-                                            true
+                                            // Never close the editor over an unsaved draft.
+                                            false
                                         } else if (!currentPlace.useManual) {
                                             pendingManualUse = index to schedule
                                             true
@@ -257,9 +258,8 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                                 pendingSaveFailed = true
                                             }
                                         } else {
-                                            pendingManualUse = null
-                                            manualEditor = null
-                                            pendingSaveFailed = false
+                                            // Nothing was applied: keep the dialog and the draft.
+                                            pendingSaveFailed = true
                                         }
                                     },
                                 ) {
@@ -267,7 +267,12 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { pendingManualUse = null }) {
+                                TextButton(
+                                    onClick = {
+                                        pendingManualUse = null
+                                        pendingSaveFailed = false
+                                    },
+                                ) {
                                     Text(words.cancel)
                                 }
                             },
@@ -294,6 +299,9 @@ fun Azarakhsh(platform: Platform, resume: Int = 0) {
                                     set(state.copy(language = it))
                                 }
                                 if (error) Text(words.invalid, color = colors.error)
+                                if (scheduleWarning) {
+                                    Text(words.remindersNotScheduled, color = colors.error)
+                                }
                                 if (!ready) {
                                     SignIn(
                                         words,
