@@ -49,6 +49,21 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name="io.github.sudosz.azarakhsh.wear.AzarakhshTileService"
+            android:description="@string/wear_tile_description"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="@string/wear_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_brand_mark" />
+        </service>
+
         <receiver
             android:name="io.github.sudosz.azarakhsh.wear.WearReminderReceiver"
             android:exported="false" />

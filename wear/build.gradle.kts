@@ -55,10 +55,13 @@ kotlin {
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.concurrent:concurrent-futures:1.2.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.compose.foundation:foundation:1.8.2")
     implementation("androidx.compose.ui:ui:1.8.2")
     implementation("androidx.wear.compose:compose-material:1.5.6")
+    implementation("androidx.wear.protolayout:protolayout:1.2.1")
+    implementation("androidx.wear.tiles:tiles:1.4.1")
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     testImplementation("junit:junit:4.13.2")
 }

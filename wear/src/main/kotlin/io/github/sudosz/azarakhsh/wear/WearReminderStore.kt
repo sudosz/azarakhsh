@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.wear.tiles.TileService
 
 /**
  * Stores only the watch reminder consent flag, an ordering timestamp tombstone and (after the
@@ -173,7 +174,12 @@ internal object WearReminderStore {
     }
 
     @Synchronized
-    fun applyState(context: Context, incoming: WatchState, now: Long): Boolean {
+    fun applyState(
+        context: Context,
+        incoming: WatchState,
+        now: Long,
+        notifyTile: Boolean = true,
+    ): Boolean {
         val consent = consent(context)
         val persisted = readPersisted(context, consent)
         var changed = false
@@ -203,6 +209,7 @@ internal object WearReminderStore {
                 now,
             )
         }
+        if (changed && notifyTile) requestTileUpdate(context)
         return changed
     }
 
@@ -255,6 +262,7 @@ internal object WearReminderStore {
             )
             reconcileSnoozes(context, nextPersisted, now)
         }
+        if (changed) requestTileUpdate(context)
         return changed
     }
 
@@ -273,6 +281,14 @@ internal object WearReminderStore {
             memorySummary = ""
             memoryDisplay = null
             memoryTimestamp = displayTimestamp
+        }
+        requestTileUpdate(context)
+    }
+
+    private fun requestTileUpdate(context: Context) {
+        runCatching {
+            TileService.getUpdater(context.applicationContext)
+                .requestUpdate(AzarakhshTileService::class.java)
         }
     }
 
