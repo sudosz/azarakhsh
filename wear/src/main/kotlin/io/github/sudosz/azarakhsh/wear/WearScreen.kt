@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,7 +55,7 @@ private val StaleBackground = Color(0xFF3A2A12)
 private val PanelBackground = Color(0xFF25262A)
 
 /** Sizes use the actual dp viewport; sp still honors the user's system font scale. */
-private data class WearScale(val small: Boolean) {
+private data class WearScale(val small: Boolean, val contentWidthDp: Float) {
     val hero = TextStyle(
         fontSize = if (small) 16.sp else 18.sp,
         lineHeight = if (small) 19.sp else 21.sp,
@@ -122,7 +124,6 @@ private fun WearPageLayout(page: WearPage, content: @Composable ColumnScope.(Wea
     val isRound = LocalConfiguration.current.isScreenRound
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
-        val scale = WearScale(minOf(maxWidth, maxHeight) < 225.dp)
         val insets =
             wearSafeInsets(
                 widthDp = maxWidth.value,
@@ -130,6 +131,8 @@ private fun WearPageLayout(page: WearPage, content: @Composable ColumnScope.(Wea
                 isRound = isRound,
                 fontScale = fontScale,
             )
+        val contentWidthDp = (maxWidth.value - insets.horizontalDp * 2f).coerceAtLeast(0f)
+        val scale = WearScale(minOf(maxWidth, maxHeight) < 225.dp, contentWidthDp)
         val minimumContentHeight =
             (maxHeight - insets.topDp.dp - insets.bottomDp.dp).coerceAtLeast(0.dp)
         Scaffold(
@@ -256,18 +259,12 @@ private fun WearReminderSettings(
         style = scale.hero,
         textAlign = TextAlign.Center,
     )
-    // A round native toggle retains checked/unchecked semantics and a large tap target.
-    ToggleButton(
-        checked = consent,
-        onCheckedChange = onToggle,
-        modifier = Modifier.size(48.dp),
-    ) {
-        Icon(
-            painterResource(if (consent) R.drawable.ic_bell else R.drawable.ic_bell_off),
-            contentDescription = stringResource(R.string.wear_alerts_short),
-            modifier = Modifier.size(24.dp),
-        )
-    }
+    WearReminderActions(
+        consent = consent,
+        onToggle = onToggle,
+        contentWidthDp = scale.contentWidthDp,
+        onHelp = onHelp,
+    )
     if (status != null) {
         Text(
             text = status,
@@ -276,11 +273,58 @@ private fun WearReminderSettings(
             textAlign = TextAlign.Center,
         )
     }
-    RoundAction(
-        icon = R.drawable.ic_help,
-        label = stringResource(R.string.wear_reminders_help),
-        onClick = onHelp,
-    )
+}
+
+@Composable
+private fun WearReminderActions(
+    consent: Boolean,
+    onToggle: (Boolean) -> Unit,
+    contentWidthDp: Float,
+    onHelp: () -> Unit,
+) {
+    if (shouldUseHorizontalActionRow(contentWidthDp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement =
+                Arrangement.spacedBy(WEAR_ACTION_GAP_DP.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AlertsToggleButton(consent = consent, onToggle = onToggle)
+            RoundAction(
+                icon = R.drawable.ic_help,
+                label = stringResource(R.string.wear_reminders_help),
+                onClick = onHelp,
+            )
+        }
+    } else {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(WEAR_ACTION_GAP_DP.dp),
+        ) {
+            AlertsToggleButton(consent = consent, onToggle = onToggle)
+            RoundAction(
+                icon = R.drawable.ic_help,
+                label = stringResource(R.string.wear_reminders_help),
+                onClick = onHelp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlertsToggleButton(consent: Boolean, onToggle: (Boolean) -> Unit) {
+    // A round native toggle retains checked/unchecked semantics and a large tap target.
+    ToggleButton(
+        checked = consent,
+        onCheckedChange = onToggle,
+        modifier = Modifier.size(WEAR_ACTION_BUTTON_DP.dp),
+    ) {
+        Icon(
+            painterResource(if (consent) R.drawable.ic_bell else R.drawable.ic_bell_off),
+            contentDescription = stringResource(R.string.wear_alerts_short),
+            modifier = Modifier.size(24.dp),
+        )
+    }
 }
 
 @Composable
@@ -305,7 +349,7 @@ private fun WearReminderHelp(scale: WearScale, onBack: () -> Unit) {
 private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(WEAR_ACTION_BUTTON_DP.dp),
         colors = ButtonDefaults.secondaryButtonColors(),
     ) {
         Icon(

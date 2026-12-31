@@ -18,6 +18,17 @@ internal data class WearDisplay(val headline: String, val detail: String?)
 
 internal data class WearInsets(val horizontalDp: Float, val topDp: Float, val bottomDp: Float)
 
+internal const val WEAR_ACTION_BUTTON_DP = 48f
+internal const val WEAR_ACTION_GAP_DP = 12f
+internal const val WEAR_ACTION_PAIR_WIDTH_DP = WEAR_ACTION_BUTTON_DP * 2f + WEAR_ACTION_GAP_DP
+
+/**
+ * Places the two 48dp reminder controls side by side whenever the safe content box fits them with
+ * balanced spacing; falls back to vertical stacking only when the available width is too narrow.
+ */
+internal fun shouldUseHorizontalActionRow(contentWidthDp: Float): Boolean =
+    contentWidthDp.isFinite() && contentWidthDp >= WEAR_ACTION_PAIR_WIDTH_DP
+
 /**
  * Keeps page content inside the inscribed safe box of round displays while reserving curved
  * TimeText clearance as system font scale increases. Non-round displays use compact side margins.

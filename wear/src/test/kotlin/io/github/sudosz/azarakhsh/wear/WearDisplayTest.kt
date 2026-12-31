@@ -2,6 +2,7 @@ package io.github.sudosz.azarakhsh.wear
 
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,5 +97,31 @@ class WearDisplayTest {
         assertEquals(0.0, invalid.horizontalDp.toDouble(), 0.01)
         assertEquals(0.0, invalid.topDp.toDouble(), 0.01)
         assertEquals(0.0, invalid.bottomDp.toDouble(), 0.01)
+    }
+
+    @Test
+    fun horizontalActionRowFitsRoundSizesAndFallsBackWhenNarrow() {
+        listOf(192f, 227f).forEach { diameter ->
+            listOf(1.0f, 1.3f).forEach { fontScale ->
+                val insets = wearSafeInsets(diameter, diameter, isRound = true, fontScale)
+                val usableWidth = diameter - insets.horizontalDp * 2f
+                assertTrue(
+                    "pair should fit ${diameter}dp @ $fontScale",
+                    shouldUseHorizontalActionRow(usableWidth),
+                )
+                val sideMargin = (usableWidth - WEAR_ACTION_PAIR_WIDTH_DP) / 2f
+                assertTrue(sideMargin >= WEAR_ACTION_GAP_DP)
+                val bottomOffset = (diameter / 2f - insets.bottomDp).toDouble()
+                val halfPair = (WEAR_ACTION_PAIR_WIDTH_DP / 2f).toDouble()
+                assertTrue(hypot(halfPair, bottomOffset) < (diameter / 2f).toDouble())
+            }
+        }
+        assertTrue(shouldUseHorizontalActionRow(WEAR_ACTION_PAIR_WIDTH_DP))
+        assertFalse(shouldUseHorizontalActionRow(WEAR_ACTION_PAIR_WIDTH_DP - 0.1f))
+        val narrow = wearSafeInsets(150f, 150f, isRound = true, fontScale = 1.0f)
+        assertFalse(shouldUseHorizontalActionRow(150f - narrow.horizontalDp * 2f))
+        assertFalse(shouldUseHorizontalActionRow(Float.NaN))
+        assertFalse(shouldUseHorizontalActionRow(-10f))
+        assertFalse(shouldUseHorizontalActionRow(Float.POSITIVE_INFINITY))
     }
 }
