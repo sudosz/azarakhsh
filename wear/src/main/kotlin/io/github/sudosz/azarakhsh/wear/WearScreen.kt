@@ -1,0 +1,322 @@
+package io.github.sudosz.azarakhsh.wear
+
+import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material.Button
+import androidx.wear.compose.material.ButtonDefaults
+import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.Colors
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.TimeText
+import androidx.wear.compose.material.ToggleButton
+import java.text.DateFormat
+import java.util.Date
+
+private const val STALE_AFTER_MS = 3 * 60 * 60 * 1000L
+
+private val Background = Color.Black
+private val Ink = Color(0xFFF6F6F6)
+private val Amber = Color(0xFFFFC367)
+private val Muted = Color(0xFFA9AAB2)
+private val StaleText = Color(0xFFFFD18A)
+private val StaleBackground = Color(0xFF3A2A12)
+private val PanelBackground = Color(0xFF25262A)
+
+/** Sizes use the actual dp viewport; sp still honors the user's system font scale. */
+private data class WearScale(val small: Boolean) {
+    val hero = TextStyle(
+        fontSize = if (small) 16.sp else 18.sp,
+        lineHeight = if (small) 19.sp else 21.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val body = TextStyle(
+        fontSize = if (small) 13.sp else 14.sp,
+        lineHeight = if (small) 16.sp else 17.sp,
+    )
+    val label = TextStyle(
+        fontSize = if (small) 12.sp else 13.sp,
+        lineHeight = if (small) 15.sp else 16.sp,
+    )
+    val markSize = if (small) 22.dp else 26.dp
+}
+
+@Composable
+internal fun WearScreen(
+    state: WatchState,
+    now: Long,
+    consent: Boolean,
+    notificationsAllowed: Boolean,
+    onToggle: (Boolean) -> Unit,
+    page: WearPage,
+    onNavigate: (WearPage) -> Unit,
+) {
+    MaterialTheme(
+        colors =
+            Colors(
+                primary = Amber,
+                secondary = Amber,
+                background = Background,
+                surface = PanelBackground,
+                onPrimary = Background,
+                onSecondary = Background,
+                onBackground = Ink,
+                onSurface = Ink,
+                onSurfaceVariant = Muted,
+            ),
+    ) {
+        key(page) {
+            WearPageLayout(page = page) { scale ->
+                when (page) {
+                    WearPage.GLANCE -> WearGlance(state, now, scale) { onNavigate(WearPage.REMINDERS) }
+                    WearPage.REMINDERS ->
+                        WearReminderSettings(
+                            state,
+                            now,
+                            consent,
+                            notificationsAllowed,
+                            onToggle,
+                            scale,
+                            onHelp = { onNavigate(WearPage.HELP) },
+                        )
+                    WearPage.HELP -> WearReminderHelp(scale) { onNavigate(WearPage.REMINDERS) }
+                }
+            }
+        }
+    }
+}
+
+/** Keep content within the round safe area; scroll rather than truncate at large font scales. */
+@Composable
+private fun WearPageLayout(page: WearPage, content: @Composable ColumnScope.(WearScale) -> Unit) {
+    val scroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+        val scale = WearScale(minOf(maxWidth, maxHeight) < 225.dp)
+        val horizontal = maxWidth * if (scale.small) 0.14f else 0.13f
+        val vertical = maxHeight * 0.15f
+        val minimumContentHeight = (maxHeight - vertical * 2).coerceAtLeast(0.dp)
+        Scaffold(
+            timeText = { TimeText(modifier = Modifier.padding(top = 4.dp)) },
+            positionIndicator = {
+                if (scroll.maxValue > 0 && scroll.maxValue != Int.MAX_VALUE) {
+                    PositionIndicator(scrollState = scroll)
+                }
+            },
+        ) {
+            Column(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .verticalScroll(scroll)
+                        .padding(horizontal = horizontal, vertical = vertical)
+                        .heightIn(min = minimumContentHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement =
+                    if (page == WearPage.HELP) {
+                        Arrangement.spacedBy(8.dp)
+                    } else {
+                        Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+                    },
+            ) { content(scale) }
+        }
+    }
+}
+
+@Composable
+private fun WearGlance(state: WatchState, now: Long, scale: WearScale, onReminders: () -> Unit) {
+    val display = state.display()
+    if (display == null) {
+        // The product mark and concise guidance are enough; no duplicate brand and subtitle.
+        Image(
+            painter = painterResource(R.drawable.ic_launcher),
+            contentDescription = null,
+            modifier = Modifier.size(scale.markSize),
+        )
+        Text(
+            text =
+                stringResource(
+                    if (state.hasMessage) R.string.wear_glance_cleared
+                    else R.string.wear_glance_connect,
+                ),
+            color = Ink,
+            style = scale.hero,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.wear_glance_phone),
+            color = Muted,
+            style = scale.body,
+            textAlign = TextAlign.Center,
+        )
+    } else {
+        Text(
+            text = display.headline,
+            color = Ink,
+            style = scale.hero,
+            textAlign = TextAlign.Center,
+        )
+        display.detail?.let { detail ->
+            Text(text = detail, color = Muted, style = scale.label, textAlign = TextAlign.Center)
+        }
+        val stale = now - state.timestamp >= STALE_AFTER_MS
+        if (stale) {
+            Text(
+                text = stringResource(R.string.wear_stale),
+                color = StaleText,
+                style = scale.label,
+                textAlign = TextAlign.Center,
+                modifier =
+                    Modifier.background(StaleBackground, RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        Text(
+            text = ageLabel(now, state.timestamp),
+            color = Muted,
+            style = scale.label,
+            textAlign = TextAlign.Center,
+        )
+    }
+    RoundAction(
+        icon = R.drawable.ic_bell,
+        label = stringResource(R.string.wear_open_reminders),
+        onClick = onReminders,
+    )
+}
+
+@Composable
+private fun WearReminderSettings(
+    state: WatchState,
+    now: Long,
+    consent: Boolean,
+    notificationsAllowed: Boolean,
+    onToggle: (Boolean) -> Unit,
+    scale: WearScale,
+    onHelp: () -> Unit,
+) {
+    val active =
+        if (state.plan.enabled) state.plan.reminders.filter { it.at > now } else emptyList()
+    val status =
+        when {
+            !consent -> null
+            !notificationsAllowed -> stringResource(R.string.wear_reminders_permission)
+            !state.hasMessage -> stringResource(R.string.wear_reminders_waiting)
+            !state.plan.enabled -> stringResource(R.string.wear_reminders_phone_off)
+            active.isEmpty() -> stringResource(R.string.wear_reminders_none)
+            else ->
+                stringResource(
+                    R.string.wear_reminders_next,
+                    formatWatchTime(LocalContext.current, active.first().at),
+                )
+        }
+    Text(
+        text = stringResource(R.string.wear_alerts_short),
+        color = Ink,
+        style = scale.hero,
+        textAlign = TextAlign.Center,
+    )
+    // A round native toggle retains checked/unchecked semantics and a large tap target.
+    ToggleButton(
+        checked = consent,
+        onCheckedChange = onToggle,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            painterResource(if (consent) R.drawable.ic_bell else R.drawable.ic_bell_off),
+            contentDescription = stringResource(R.string.wear_alerts_short),
+            modifier = Modifier.size(24.dp),
+        )
+    }
+    if (status != null) {
+        Text(
+            text = status,
+            color = if (!notificationsAllowed) StaleText else Muted,
+            style = scale.label,
+            textAlign = TextAlign.Center,
+        )
+    }
+    RoundAction(
+        icon = R.drawable.ic_help,
+        label = stringResource(R.string.wear_reminders_help),
+        onClick = onHelp,
+    )
+}
+
+@Composable
+private fun WearReminderHelp(scale: WearScale, onBack: () -> Unit) {
+    Text(
+        text = stringResource(R.string.wear_reminders_help),
+        color = Ink,
+        style = scale.hero,
+        textAlign = TextAlign.Center,
+    )
+    // Keep every original offline/snooze/duplicate-notification disclosure, off the glance screen.
+    Text(
+        text = stringResource(R.string.wear_reminders_note),
+        color = Muted,
+        style = scale.body,
+        textAlign = TextAlign.Center,
+    )
+    RoundAction(R.drawable.ic_back, stringResource(R.string.wear_back), onBack)
+}
+
+@Composable
+private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp),
+        colors = ButtonDefaults.secondaryButtonColors(),
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+private fun formatWatchTime(context: Context, at: Long): String {
+    val locale = context.resources.configuration.locales[0]
+    val date = DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(at))
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(at))
+    return "$date $time"
+}
+
+@Composable
+private fun ageLabel(now: Long, timestamp: Long): String {
+    val age = (now - timestamp).coerceAtLeast(0L)
+    val minutes = age / 60_000L
+    val hours = age / 3_600_000L
+    return when {
+        minutes < 1 -> stringResource(R.string.wear_updated_just_now)
+        minutes < 60 -> stringResource(R.string.wear_updated_minutes, minutes.toInt())
+        hours < 24 -> stringResource(R.string.wear_updated_hours, hours.toInt())
+        else -> stringResource(R.string.wear_updated_days, (age / 86_400_000L).toInt())
+    }
+}

@@ -5,7 +5,7 @@
     <string name="wear_subtitle">Home outages</string>
     <string name="wear_waiting">Open Azarakhsh on your phone to connect a home.</string>
     <string name="wear_cleared">Cleared from phone. Connect a home on your phone to see its schedule.</string>
-    <string name="wear_stale">Out of date — check your phone</string>
+    <string name="wear_stale">Out of date · Check phone</string>
     <string name="wear_updated_just_now">Updated just now</string>
     <string name="wear_updated_minutes">Updated %1$d min ago</string>
     <string name="wear_updated_hours">Updated %1$d h ago</string>
@@ -14,9 +14,16 @@
     <string name="wear_channel_description">Local outage reminders from your phone’s last plan with a one-time 5-minute snooze; independent alerts may duplicate mirrored phone notifications</string>
     <string name="wear_reminders_title">Watch reminders</string>
     <string name="wear_reminders_note">Alerts use the last plan from your phone and still fire offline. They can’t update while disconnected. Each alert offers one 5-minute snooze; snoozed alerts can’t be snoozed again. To stop duplicate mirrored phone alerts, turn on mirror suppression on your phone.</string>
-    <string name="wear_reminders_permission">Allow notifications on this watch to get reminders.</string>
-    <string name="wear_reminders_waiting">Connect your phone and turn on watch reminders there.</string>
-    <string name="wear_reminders_phone_off">Watch reminders are off on your phone.</string>
-    <string name="wear_reminders_none">No upcoming watch reminders.</string>
+    <string name="wear_reminders_permission">Allow watch notifications.</string>
+    <string name="wear_reminders_waiting">Turn on watch reminders on your phone.</string>
+    <string name="wear_reminders_phone_off">Reminders off on phone.</string>
+    <string name="wear_reminders_none">No upcoming reminders.</string>
     <string name="wear_reminders_next">Next reminder · %1$s</string>
+    <string name="wear_glance_connect">Not connected</string>
+    <string name="wear_glance_cleared">Schedule cleared</string>
+    <string name="wear_glance_phone">Open the phone app.</string>
+    <string name="wear_open_reminders">Reminders</string>
+    <string name="wear_alerts_short">Watch alerts</string>
+    <string name="wear_reminders_help">How It Works</string>
+    <string name="wear_back">Back</string>
 </resources>

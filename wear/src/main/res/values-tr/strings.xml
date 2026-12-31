@@ -5,7 +5,7 @@
     <string name="wear_subtitle">Ev kesintileri</string>
     <string name="wear_waiting">Bir ev bağlamak için telefonda Azarakhsh uygulamasını açın.</string>
     <string name="wear_cleared">Telefondan temizlendi. Programı görmek için telefonda bir ev bağlayın.</string>
-    <string name="wear_stale">Güncel değil — telefonu kontrol edin</string>
+    <string name="wear_stale">Güncel değil · Telefonu kontrol edin</string>
     <string name="wear_updated_just_now">Az önce güncellendi</string>
     <string name="wear_updated_minutes">%1$d dk önce güncellendi</string>
     <string name="wear_updated_hours">%1$d sa önce güncellendi</string>
@@ -14,9 +14,16 @@
     <string name="wear_channel_description">Telefonun son programından bir kerelik 5 dakikalık ertelemeli yerel kesinti hatırlatıcıları; bağımsız uyarılar telefon bildirimleriyle yinelenebilir</string>
     <string name="wear_reminders_title">Saat hatırlatıcıları</string>
     <string name="wear_reminders_note">Uyarılar telefondan gelen son planı kullanır ve çevrimdışıyken de çalışır. Saat telefondan ayrıldığında güncellenemez. Her uyarı bir kez 5 dakikalık erteleme sunar; ertelenen uyarı yeniden ertelenemez. Yinelenen aynalı telefon uyarılarını durdurmak için telefonda ayna gizlemeyi açın.</string>
-    <string name="wear_reminders_permission">Hatırlatıcı almak için bu saatte bildirimlere izin verin.</string>
-    <string name="wear_reminders_waiting">Telefonu bağlayın ve orada saat hatırlatıcılarını açın.</string>
-    <string name="wear_reminders_phone_off">Saat hatırlatıcıları telefonunuzda kapalı.</string>
-    <string name="wear_reminders_none">Yaklaşan saat hatırlatıcısı yok.</string>
+    <string name="wear_reminders_permission">Saat bildirimlerine izin verin.</string>
+    <string name="wear_reminders_waiting">Telefonda saat hatırlatıcılarını açın.</string>
+    <string name="wear_reminders_phone_off">Telefonda hatırlatıcılar kapalı.</string>
+    <string name="wear_reminders_none">Yaklaşan hatırlatıcı yok.</string>
     <string name="wear_reminders_next">Sonraki hatırlatıcı · %1$s</string>
+    <string name="wear_glance_connect">Bağlı değil</string>
+    <string name="wear_glance_cleared">Program temizlendi</string>
+    <string name="wear_glance_phone">Telefonda uygulamayı açın.</string>
+    <string name="wear_open_reminders">Hatırlatıcılar</string>
+    <string name="wear_alerts_short">Saat uyarıları</string>
+    <string name="wear_reminders_help">Nasıl Çalışır</string>
+    <string name="wear_back">Geri</string>
 </resources>
