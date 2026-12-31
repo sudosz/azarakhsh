@@ -18,9 +18,10 @@ internal enum class WatchDisplayStatus(val code: Int) {
 }
 
 /**
- * Optional, backward-compatible structured display metadata published alongside the existing summary
- * text on /azarakhsh/summary. Carries only generic home numbers and authoritative schedule window
- * timestamps — never saved home names, bill IDs, provider IDs, outage IDs, accounts or tokens.
+ * Optional, backward-compatible structured display metadata published alongside the existing
+ * summary text on /azarakhsh/summary. Carries only generic home numbers and authoritative schedule
+ * window timestamps — never saved home names, bill IDs, provider IDs, outage IDs, accounts or
+ * tokens.
  */
 internal data class WatchDisplayPayload(
     val version: Int = WATCH_DISPLAY_VERSION,

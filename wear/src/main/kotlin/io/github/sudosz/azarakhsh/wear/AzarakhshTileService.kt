@@ -334,7 +334,9 @@ class AzarakhshTileService : TileService() {
                 WearFreshness.NONE -> context.getString(R.string.wear_tile_open_hint)
             }
         val freshnessColor =
-            if (model.freshness == WearFreshness.STALE || model.freshness == WearFreshness.OFFLINE) {
+            if (
+                model.freshness == WearFreshness.STALE || model.freshness == WearFreshness.OFFLINE
+            ) {
                 COLOR_STALE_TEXT
             } else {
                 COLOR_MUTED
