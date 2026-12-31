@@ -16,8 +16,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.tiles.RequestBuilders
+import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.manager.TileUiClient
+import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import org.junit.After
@@ -76,8 +79,7 @@ class AzarakhshTileServiceQaTest {
                         .setVersion("1")
                         .setDeviceConfiguration(device)
                         .build()
-                val resources =
-                    service.onTileResourcesRequest(resourcesRequest).get(5, TimeUnit.SECONDS)
+                val resources = invokeTileResourcesRequest(service, resourcesRequest)
                 assertEquals("1", resources.version)
                 assertTrue(resources.idToImageMapping.containsKey("brand_mark"))
 
@@ -91,7 +93,7 @@ class AzarakhshTileServiceQaTest {
                         RequestBuilders.TileRequest.Builder()
                             .setDeviceConfiguration(device)
                             .build()
-                    val tile = service.onTileRequest(tileRequest).get(5, TimeUnit.SECONDS)
+                    val tile = invokeTileRequest(service, tileRequest)
                     assertEquals("1", tile.resourcesVersion)
                     assertEquals(
                         tileFreshnessIntervalMs(state, now),
@@ -297,6 +299,44 @@ class AzarakhshTileServiceQaTest {
         attach.isAccessible = true
         attach.invoke(service, targetContext)
         return service
+    }
+
+    private fun invokeTileRequest(
+        service: AzarakhshTileService,
+        request: RequestBuilders.TileRequest,
+    ): TileBuilders.Tile {
+        val method =
+            AzarakhshTileService::class.java.getDeclaredMethod(
+                "onTileRequest",
+                RequestBuilders.TileRequest::class.java,
+            )
+        method.isAccessible = true
+        val future =
+            method.invoke(service, request) as? ListenableFuture<*>
+                ?: throw AssertionError("onTileRequest did not return a ListenableFuture")
+        val result = future.get(5, TimeUnit.SECONDS)
+        return result as? TileBuilders.Tile
+            ?: throw AssertionError("onTileRequest returned unexpected type: ${result?.javaClass}")
+    }
+
+    private fun invokeTileResourcesRequest(
+        service: AzarakhshTileService,
+        request: RequestBuilders.ResourcesRequest,
+    ): ResourceBuilders.Resources {
+        val method =
+            AzarakhshTileService::class.java.getDeclaredMethod(
+                "onTileResourcesRequest",
+                RequestBuilders.ResourcesRequest::class.java,
+            )
+        method.isAccessible = true
+        val future =
+            method.invoke(service, request) as? ListenableFuture<*>
+                ?: throw AssertionError("onTileResourcesRequest did not return a ListenableFuture")
+        val result = future.get(5, TimeUnit.SECONDS)
+        return result as? ResourceBuilders.Resources
+            ?: throw AssertionError(
+                "onTileResourcesRequest returned unexpected type: ${result?.javaClass}",
+            )
     }
 
     private fun expectedTileText(scenario: WearQaFixtures.Scenario): String =
