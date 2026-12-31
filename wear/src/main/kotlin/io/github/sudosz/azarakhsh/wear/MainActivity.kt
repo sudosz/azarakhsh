@@ -29,6 +29,7 @@ import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.delay
 
+private const val LIVE_TICK_MS = 1_000L
 private const val AGE_TICK_MS = 30_000L
 
 class MainActivity : ComponentActivity() {
@@ -106,10 +107,14 @@ private fun WearRoot(page: WearPage, onNavigate: (WearPage) -> Unit) {
             now = System.currentTimeMillis()
         }
 
+    val liveCountdown = state.hasLiveCountdown(now)
     LaunchedEffect(Unit) {
         runCatching { WearReminderStore.ensureScheduled(context, System.currentTimeMillis()) }
+    }
+    LaunchedEffect(liveCountdown) {
+        val intervalMs = if (liveCountdown) LIVE_TICK_MS else AGE_TICK_MS
         while (true) {
-            delay(AGE_TICK_MS)
+            delay(intervalMs)
             now = System.currentTimeMillis()
         }
     }

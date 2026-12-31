@@ -44,7 +44,7 @@ import androidx.wear.compose.material.ToggleButton
 import java.text.DateFormat
 import java.util.Date
 
-private const val STALE_AFTER_MS = 3 * 60 * 60 * 1000L
+private const val STALE_AFTER_MS = WEAR_STALE_AFTER_MS
 
 private val Background = Color.Black
 private val Ink = Color(0xFFF6F6F6)
@@ -56,6 +56,13 @@ private val PanelBackground = Color(0xFF25262A)
 
 /** Sizes use the actual dp viewport; sp still honors the user's system font scale. */
 private data class WearScale(val small: Boolean, val contentWidthDp: Float) {
+    val countdown =
+        TextStyle(
+            fontSize = if (small) 22.sp else 26.sp,
+            lineHeight = if (small) 26.sp else 30.sp,
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum",
+        )
     val hero = TextStyle(
         fontSize = if (small) 16.sp else 18.sp,
         lineHeight = if (small) 19.sp else 21.sp,
@@ -99,7 +106,8 @@ internal fun WearScreen(
         key(page) {
             WearPageLayout(page = page) { scale ->
                 when (page) {
-                    WearPage.GLANCE -> WearGlance(state, now, scale) { onNavigate(WearPage.REMINDERS) }
+                    WearPage.GLANCE ->
+                        WearGlance(state, now, consent, scale) { onNavigate(WearPage.REMINDERS) }
                     WearPage.REMINDERS ->
                         WearReminderSettings(
                             state,
@@ -167,65 +175,270 @@ private fun WearPageLayout(page: WearPage, content: @Composable ColumnScope.(Wea
 }
 
 @Composable
-private fun WearGlance(state: WatchState, now: Long, scale: WearScale, onReminders: () -> Unit) {
+private fun WearGlance(
+    state: WatchState,
+    now: Long,
+    consent: Boolean,
+    scale: WearScale,
+    onReminders: () -> Unit,
+) {
+    val model = state.glanceModel(now)
     val display = state.display()
-    if (display == null) {
-        // The product mark and concise guidance are enough; no duplicate brand and subtitle.
-        Image(
-            painter = painterResource(R.drawable.ic_brand_mark),
-            contentDescription = null,
-            modifier = Modifier.size(scale.markSize),
-        )
-        Text(
-            text =
-                stringResource(
-                    if (state.hasMessage) R.string.wear_glance_cleared
-                    else R.string.wear_glance_connect,
-                ),
-            color = Ink,
-            style = scale.hero,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = stringResource(R.string.wear_glance_phone),
-            color = Muted,
-            style = scale.body,
-            textAlign = TextAlign.Center,
-        )
-    } else {
-        Text(
-            text = display.headline,
-            color = Ink,
-            style = scale.hero,
-            textAlign = TextAlign.Center,
-        )
-        display.detail?.let { detail ->
-            Text(text = detail, color = Muted, style = scale.label, textAlign = TextAlign.Center)
+    val armedCount =
+        if (consent && state.plan.enabled) state.plan.reminders.count { it.at > now } else 0
+    when {
+        model != null -> {
+            StructuredGlance(model, now, armedCount, scale)
         }
-        val stale = now - state.timestamp >= STALE_AFTER_MS
-        if (stale) {
+        display == null -> {
+            // The product mark and concise guidance are enough; no duplicate brand and subtitle.
+            Image(
+                painter = painterResource(R.drawable.ic_brand_mark),
+                contentDescription = null,
+                modifier = Modifier.size(scale.markSize),
+            )
             Text(
-                text = stringResource(R.string.wear_stale),
-                color = StaleText,
+                text =
+                    stringResource(
+                        if (state.hasMessage) R.string.wear_glance_cleared
+                        else R.string.wear_glance_connect,
+                    ),
+                color = Ink,
+                style = scale.hero,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.wear_glance_phone),
+                color = Muted,
+                style = scale.body,
+                textAlign = TextAlign.Center,
+            )
+            if (armedCount > 0) {
+                Text(
+                    text = stringResource(R.string.wear_offline_alerts_ready, armedCount),
+                    color = Muted,
+                    style = scale.label,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        else -> {
+            Text(
+                text = display.headline,
+                color = Ink,
+                style = scale.hero,
+                textAlign = TextAlign.Center,
+            )
+            display.detail?.let { detail ->
+                Text(
+                    text = detail,
+                    color = Muted,
+                    style = scale.label,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            val stale = now - state.timestamp >= STALE_AFTER_MS
+            if (stale) {
+                Text(
+                    text = stringResource(R.string.wear_stale),
+                    color = StaleText,
+                    style = scale.label,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier.background(StaleBackground, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            Text(
+                text = ageLabel(now, state.timestamp),
+                color = Muted,
                 style = scale.label,
                 textAlign = TextAlign.Center,
-                modifier =
-                    Modifier.background(StaleBackground, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
             )
+            if (armedCount > 0) {
+                Text(
+                    text = stringResource(R.string.wear_offline_alerts_ready, armedCount),
+                    color = Muted,
+                    style = scale.label,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
-        Text(
-            text = ageLabel(now, state.timestamp),
-            color = Muted,
-            style = scale.label,
-            textAlign = TextAlign.Center,
-        )
     }
     RoundAction(
         icon = R.drawable.ic_bell,
         label = stringResource(R.string.wear_open_reminders),
         onClick = onReminders,
     )
+}
+
+@Composable
+private fun StructuredGlance(
+    model: WearGlanceModel,
+    now: Long,
+    armedCount: Int,
+    scale: WearScale,
+) {
+    val context = LocalContext.current
+    val metaParts = buildList {
+        if (model.sample) add(stringResource(R.string.wear_sample_badge))
+        if (model.homeNumber > 0) {
+            add(stringResource(R.string.wear_home_number, model.homeNumber))
+        }
+    }
+    if (metaParts.isNotEmpty()) {
+        Text(
+            text = metaParts.joinToString(" · "),
+            color = Muted,
+            style = scale.label,
+            textAlign = TextAlign.Center,
+        )
+    }
+    when (model.phase) {
+        WearOutagePhase.UPCOMING,
+        WearOutagePhase.NEAR -> {
+            val near = model.phase == WearOutagePhase.NEAR
+            Text(
+                text =
+                    stringResource(
+                        if (near) R.string.wear_phase_near else R.string.wear_phase_upcoming,
+                    ),
+                color = if (near) Amber else Muted,
+                style = scale.label,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = formatCountdown(model.remainingMs, model.language, includeSeconds = true),
+                color = if (near) Amber else Ink,
+                style = scale.countdown,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = formatWindowRange(context, model.windowStart, model.windowEnd),
+                color = Muted,
+                style = scale.label,
+                textAlign = TextAlign.Center,
+            )
+        }
+        WearOutagePhase.ACTIVE -> {
+            Text(
+                text = stringResource(R.string.wear_phase_active),
+                color = Amber,
+                style = scale.hero,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text =
+                    stringResource(
+                        R.string.wear_active_remaining,
+                        formatCountdown(model.remainingMs, model.language, includeSeconds = true),
+                    ),
+                color = Ink,
+                style = scale.body,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = formatWindowRange(context, model.windowStart, model.windowEnd),
+                color = Muted,
+                style = scale.label,
+                textAlign = TextAlign.Center,
+            )
+        }
+        WearOutagePhase.ENDED -> {
+            Text(
+                text = stringResource(R.string.wear_phase_ended),
+                color = Ink,
+                style = scale.hero,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.wear_phase_ended_note),
+                color = Muted,
+                style = scale.label,
+                textAlign = TextAlign.Center,
+            )
+        }
+        WearOutagePhase.EMPTY -> {
+            Text(
+                text = stringResource(R.string.wear_phase_empty),
+                color = Ink,
+                style = scale.hero,
+                textAlign = TextAlign.Center,
+            )
+        }
+        WearOutagePhase.NONE -> {
+            Text(
+                text = stringResource(R.string.wear_phase_none),
+                color = Ink,
+                style = scale.hero,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+    val statusText = freshnessBadgeText(model, now)
+    val emphasized =
+        model.freshness == WearFreshness.STALE || model.freshness == WearFreshness.OFFLINE
+    Text(
+        text = statusText,
+        color = if (emphasized) StaleText else Muted,
+        style = scale.label,
+        textAlign = TextAlign.Center,
+        modifier =
+            if (emphasized) {
+                Modifier.background(StaleBackground, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            } else {
+                Modifier
+            },
+    )
+    if (armedCount > 0) {
+        Text(
+            text = stringResource(R.string.wear_offline_alerts_ready, armedCount),
+            color = Muted,
+            style = scale.label,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun freshnessBadgeText(model: WearGlanceModel, now: Long): String {
+    val checkedLabel =
+        if (model.checkedAt > 0L) shortAgeLabel(now, model.checkedAt)
+        else stringResource(R.string.wear_status_time_unknown)
+    return when (model.freshness) {
+        WearFreshness.FRESH -> stringResource(R.string.wear_status_fresh, checkedLabel)
+        WearFreshness.STALE -> stringResource(R.string.wear_status_stale, checkedLabel)
+        WearFreshness.OFFLINE ->
+            if (model.checkedAt > 0L) {
+                stringResource(R.string.wear_status_offline, checkedLabel)
+            } else {
+                stringResource(R.string.wear_status_offline_short)
+            }
+        WearFreshness.MANUAL -> stringResource(R.string.wear_manual_badge)
+        WearFreshness.NONE ->
+            if (model.syncTimestamp > 0L) shortAgeLabel(now, model.syncTimestamp)
+            else stringResource(R.string.wear_status_time_unknown)
+    }
+}
+
+@Composable
+private fun displayFreshnessLabel(state: WatchState, now: Long): String {
+    val model = state.glanceModel(now)
+    if (model != null) {
+        return when (model.freshness) {
+            WearFreshness.FRESH -> stringResource(R.string.wear_display_fresh)
+            WearFreshness.STALE -> stringResource(R.string.wear_display_stale)
+            WearFreshness.OFFLINE -> stringResource(R.string.wear_display_offline)
+            WearFreshness.MANUAL -> stringResource(R.string.wear_display_manual)
+            WearFreshness.NONE -> stringResource(R.string.wear_display_none)
+        }
+    }
+    return when {
+        !state.hasSummary -> stringResource(R.string.wear_display_none)
+        now - state.timestamp >= STALE_AFTER_MS -> stringResource(R.string.wear_display_stale)
+        else -> stringResource(R.string.wear_display_fresh)
+    }
 }
 
 @Composable
@@ -273,6 +486,20 @@ private fun WearReminderSettings(
             textAlign = TextAlign.Center,
         )
     }
+    if (consent && active.isNotEmpty()) {
+        Text(
+            text = stringResource(R.string.wear_offline_alerts_ready, active.size),
+            color = Muted,
+            style = scale.label,
+            textAlign = TextAlign.Center,
+        )
+    }
+    Text(
+        text = displayFreshnessLabel(state, now),
+        color = Muted,
+        style = scale.label,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable
@@ -360,11 +587,30 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
+private fun formatWindowRange(context: Context, start: Long, end: Long): String {
+    val locale = context.resources.configuration.locales[0]
+    val timeFormat = DateFormat.getTimeInstance(DateFormat.SHORT, locale)
+    return "${timeFormat.format(Date(start))} – ${timeFormat.format(Date(end))}"
+}
+
 private fun formatWatchTime(context: Context, at: Long): String {
     val locale = context.resources.configuration.locales[0]
     val date = DateFormat.getDateInstance(DateFormat.SHORT, locale).format(Date(at))
     val time = DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(Date(at))
     return "$date $time"
+}
+
+@Composable
+private fun shortAgeLabel(now: Long, timestamp: Long): String {
+    val age = (now - timestamp).coerceAtLeast(0L)
+    val minutes = age / 60_000L
+    val hours = age / 3_600_000L
+    return when {
+        minutes < 1 -> stringResource(R.string.wear_age_now)
+        minutes < 60 -> stringResource(R.string.wear_age_minutes, minutes.toInt())
+        hours < 24 -> stringResource(R.string.wear_age_hours, hours.toInt())
+        else -> stringResource(R.string.wear_age_days, (age / 86_400_000L).toInt())
+    }
 }
 
 @Composable
