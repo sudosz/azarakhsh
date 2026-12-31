@@ -152,7 +152,7 @@ class AzarakhshTileService : TileService() {
     ): LayoutElementBuilders.LayoutElement {
         val openApp =
             ActionBuilders.LaunchAction.Builder()
-                .setAndroidAction(
+                .setAndroidActivity(
                     ActionBuilders.AndroidActivity.Builder()
                         .setPackageName(context.packageName)
                         .setClassName(MainActivity::class.java.name)
