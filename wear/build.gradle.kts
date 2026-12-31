@@ -16,7 +16,10 @@ android {
         targetSdk = 35
         versionCode = project.extra["releaseBuild"] as Int
         versionName = project.version.toString()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    testBuildType = "qa"
 
     buildFeatures {
         compose = true
@@ -39,6 +42,14 @@ android {
             versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+        }
+        create("qa") {
+            initWith(getByName("debug"))
+            isDebuggable = true
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "debug"
         }
     }
 
@@ -64,4 +75,9 @@ dependencies {
     implementation("androidx.wear.tiles:tiles:1.4.1")
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.8.2")
+    androidTestImplementation("androidx.wear.tiles:tiles-renderer:1.4.1")
 }
