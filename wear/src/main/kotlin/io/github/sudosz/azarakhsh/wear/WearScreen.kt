@@ -19,7 +19,9 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -117,11 +119,19 @@ internal fun WearScreen(
 @Composable
 private fun WearPageLayout(page: WearPage, content: @Composable ColumnScope.(WearScale) -> Unit) {
     val scroll = rememberScrollState()
+    val isRound = LocalConfiguration.current.isScreenRound
+    val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
         val scale = WearScale(minOf(maxWidth, maxHeight) < 225.dp)
-        val horizontal = maxWidth * if (scale.small) 0.14f else 0.13f
-        val vertical = maxHeight * 0.15f
-        val minimumContentHeight = (maxHeight - vertical * 2).coerceAtLeast(0.dp)
+        val insets =
+            wearSafeInsets(
+                widthDp = maxWidth.value,
+                heightDp = maxHeight.value,
+                isRound = isRound,
+                fontScale = fontScale,
+            )
+        val minimumContentHeight =
+            (maxHeight - insets.topDp.dp - insets.bottomDp.dp).coerceAtLeast(0.dp)
         Scaffold(
             timeText = { TimeText(modifier = Modifier.padding(top = 4.dp)) },
             positionIndicator = {
@@ -134,7 +144,12 @@ private fun WearPageLayout(page: WearPage, content: @Composable ColumnScope.(Wea
                 modifier =
                     Modifier.fillMaxSize()
                         .verticalScroll(scroll)
-                        .padding(horizontal = horizontal, vertical = vertical)
+                        .padding(
+                            start = insets.horizontalDp.dp,
+                            top = insets.topDp.dp,
+                            end = insets.horizontalDp.dp,
+                            bottom = insets.bottomDp.dp,
+                        )
                         .heightIn(min = minimumContentHeight),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement =

@@ -16,6 +16,41 @@ internal enum class WearPage {
 
 internal data class WearDisplay(val headline: String, val detail: String?)
 
+internal data class WearInsets(val horizontalDp: Float, val topDp: Float, val bottomDp: Float)
+
+/**
+ * Keeps page content inside the inscribed safe box of round displays while reserving curved
+ * TimeText clearance as system font scale increases. Non-round displays use compact side margins.
+ */
+internal fun wearSafeInsets(
+    widthDp: Float,
+    heightDp: Float,
+    isRound: Boolean,
+    fontScale: Float,
+): WearInsets {
+    val safeWidth = widthDp.coerceAtLeast(0f)
+    val safeHeight = heightDp.coerceAtLeast(0f)
+    val scale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val timeTextClearance = 4f + 22f * scale
+    val topCap = safeHeight * 0.32f
+    val topForTimeText = minOf(timeTextClearance, topCap)
+    if (!isRound) {
+        return WearInsets(
+            horizontalDp = safeWidth * 0.08f,
+            topDp = maxOf(safeHeight * 0.12f, topForTimeText),
+            bottomDp = safeHeight * 0.08f,
+        )
+    }
+    // Inscribed square inset is (1 - 1 / sqrt(2)) / 2 ~= 0.14645 of diameter; 0.15 keeps margin.
+    val roundH = safeWidth * 0.15f
+    val roundV = safeHeight * 0.15f
+    return WearInsets(
+        horizontalDp = roundH,
+        topDp = maxOf(roundV, topForTimeText),
+        bottomDp = roundV,
+    )
+}
+
 /**
  * The phone already sends a localized, privacy-reduced summary. Present its first nonblank line
  * prominently and keep every other line as secondary information. Never parse a localized time

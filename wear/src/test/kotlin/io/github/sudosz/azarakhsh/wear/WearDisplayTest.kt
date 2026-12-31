@@ -1,7 +1,9 @@
 package io.github.sudosz.azarakhsh.wear
 
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WearDisplayTest {
@@ -41,5 +43,58 @@ class WearDisplayTest {
         assertEquals(WearPage.GLANCE, WearPage.GLANCE.back())
         assertEquals(WearPage.GLANCE, WearPage.REMINDERS.back())
         assertEquals(WearPage.REMINDERS, WearPage.HELP.back())
+    }
+
+    @Test
+    fun roundSafeInsetsKeepAllFourCornersInsideTheBezel() {
+        listOf(192f, 200f, 213f, 225f, 227f, 240f).forEach { diameter ->
+            val radius = (diameter / 2f).toDouble()
+            listOf(1.0f, 1.3f, 1.5f).forEach { fontScale ->
+                val insets =
+                    wearSafeInsets(
+                        widthDp = diameter,
+                        heightDp = diameter,
+                        isRound = true,
+                        fontScale = fontScale,
+                    )
+                val halfWidth = (diameter / 2f - insets.horizontalDp).toDouble()
+                val topOffset = (diameter / 2f - insets.topDp).toDouble()
+                val bottomOffset = (diameter / 2f - insets.bottomDp).toDouble()
+                assertTrue(
+                    "top corner escaped ${diameter}dp @ $fontScale",
+                    hypot(halfWidth, topOffset) < radius,
+                )
+                assertTrue(
+                    "bottom corner escaped ${diameter}dp @ $fontScale",
+                    hypot(halfWidth, bottomOffset) < radius,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun safeInsetsAdaptToFontScaleSquareScreensAndInvalidInputs() {
+        val smallNormal = wearSafeInsets(192f, 192f, isRound = true, fontScale = 1.0f)
+        assertEquals(28.8, smallNormal.horizontalDp.toDouble(), 0.01)
+        assertEquals(28.8, smallNormal.topDp.toDouble(), 0.01)
+        assertEquals(28.8, smallNormal.bottomDp.toDouble(), 0.01)
+
+        val smallLargeFont = wearSafeInsets(192f, 192f, isRound = true, fontScale = 1.3f)
+        assertEquals(32.6, smallLargeFont.topDp.toDouble(), 0.01)
+        assertEquals(28.8, smallLargeFont.bottomDp.toDouble(), 0.01)
+
+        val largeNormalFont = wearSafeInsets(227f, 227f, isRound = true, fontScale = 1.3f)
+        assertEquals(34.05, largeNormalFont.horizontalDp.toDouble(), 0.01)
+        assertEquals(34.05, largeNormalFont.topDp.toDouble(), 0.01)
+
+        val square = wearSafeInsets(192f, 192f, isRound = false, fontScale = 1.0f)
+        assertTrue(square.horizontalDp < smallNormal.horizontalDp)
+        assertTrue(square.bottomDp < smallNormal.bottomDp)
+        assertEquals(26.0, square.topDp.toDouble(), 0.01)
+
+        val invalid = wearSafeInsets(-10f, 0f, isRound = true, fontScale = Float.NaN)
+        assertEquals(0.0, invalid.horizontalDp.toDouble(), 0.01)
+        assertEquals(0.0, invalid.topDp.toDouble(), 0.01)
+        assertEquals(0.0, invalid.bottomDp.toDouble(), 0.01)
     }
 }
