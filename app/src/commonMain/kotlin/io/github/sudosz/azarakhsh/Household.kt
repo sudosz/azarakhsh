@@ -612,14 +612,14 @@ internal suspend fun syncWithFetcher(
 
 private data class ChangeMessage(val label: String, val detail: String)
 
-private data class WatchEntry(
+internal data class WatchEntry(
     val index: Int,
     val place: Place,
     val next: Outage?,
     val hasSchedule: Boolean,
 )
 
-private fun Household.watchEntry(now: Long): WatchEntry? {
+internal fun Household.watchEntry(now: Long): WatchEntry? {
     if (places.isEmpty()) return null
     val entries = places.mapIndexed { index, place ->
         val schedule = place.effectiveFeed(now).schedule

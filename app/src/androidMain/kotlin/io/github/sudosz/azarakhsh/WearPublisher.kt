@@ -25,6 +25,16 @@ internal object WearPublisher {
     private const val KEY_REMINDER_SAMPLE = "reminderSample"
     private const val KEY_REMINDER_TIMES = "reminderTimes"
     private const val KEY_REMINDER_KINDS = "reminderKinds"
+    private const val KEY_DISPLAY_VERSION = "displayVersion"
+    private const val KEY_DISPLAY_LANGUAGE = "displayLanguage"
+    private const val KEY_DISPLAY_SAMPLE = "displaySample"
+    private const val KEY_DISPLAY_HOME_NUMBER = "displayHomeNumber"
+    private const val KEY_DISPLAY_SOURCE = "displaySource"
+    private const val KEY_DISPLAY_STATUS = "displayStatus"
+    private const val KEY_DISPLAY_CHECKED_AT = "displayCheckedAt"
+    private const val KEY_DISPLAY_VALID_UNTIL = "displayValidUntil"
+    private const val KEY_DISPLAY_WINDOW_START = "displayWindowStart"
+    private const val KEY_DISPLAY_WINDOW_END = "displayWindowEnd"
 
     private val lock = Any()
     private val publication = WatchMirrorPublicationGate()
@@ -49,6 +59,12 @@ internal object WearPublisher {
                 publication.complete(token, success = false)
                 return
             }
+            val display =
+                if (summary.isNotEmpty()) {
+                    runCatching { state.watchDisplayPayload(now) }.getOrNull()
+                } else {
+                    null
+                }
             val plan =
                 if (summary.isNotEmpty() && state.watchReminders && state.notify) {
                     state.watchReminderPlan(now)
@@ -64,6 +80,18 @@ internal object WearPublisher {
                         .apply {
                             dataMap.putString(KEY_SUMMARY, summary)
                             dataMap.putLong(KEY_TIMESTAMP, now)
+                            if (display != null) {
+                                dataMap.putInt(KEY_DISPLAY_VERSION, display.version)
+                                dataMap.putString(KEY_DISPLAY_LANGUAGE, display.language.name)
+                                dataMap.putBoolean(KEY_DISPLAY_SAMPLE, display.sample)
+                                dataMap.putInt(KEY_DISPLAY_HOME_NUMBER, display.homeNumber)
+                                dataMap.putInt(KEY_DISPLAY_SOURCE, display.source.code)
+                                dataMap.putInt(KEY_DISPLAY_STATUS, display.status.code)
+                                dataMap.putLong(KEY_DISPLAY_CHECKED_AT, display.checkedAt)
+                                dataMap.putLong(KEY_DISPLAY_VALID_UNTIL, display.validUntil)
+                                dataMap.putLong(KEY_DISPLAY_WINDOW_START, display.windowStart)
+                                dataMap.putLong(KEY_DISPLAY_WINDOW_END, display.windowEnd)
+                            }
                             if (plan != null && plan.enabled) {
                                 dataMap.putInt(KEY_REMINDER_VERSION, WATCH_REMINDER_VERSION)
                                 dataMap.putBoolean(KEY_REMINDER_ENABLED, true)
