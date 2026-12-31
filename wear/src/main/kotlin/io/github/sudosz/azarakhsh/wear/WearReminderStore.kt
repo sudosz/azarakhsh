@@ -39,8 +39,9 @@ internal object WearReminderStore {
     private const val CHANNEL_ID = "wear_outage_reminders"
     private const val NOTIFICATION_TAG = "azarakhsh.wear.reminder"
 
-    // Display state only: summaries are never written to SharedPreferences.
+    // Display state only: summaries and display metadata are never written to SharedPreferences.
     private var memorySummary: String? = null
+    private var memoryDisplay: WearDisplayPayload? = null
     private var memoryTimestamp: Long = 0L
 
     private fun prefs(context: Context): SharedPreferences =
@@ -129,6 +130,7 @@ internal object WearReminderStore {
             summary = memorySummary,
             timestamp = memoryTimestamp,
             plan = if (consent) persisted.plan else WearReminderPlan.DISABLED,
+            displayPayload = memoryDisplay,
         )
     }
 
@@ -190,6 +192,7 @@ internal object WearReminderStore {
             }
         if (acceptWearDisplay(memoryTimestamp, persisted.timestamp, incoming)) {
             memorySummary = incoming.summary ?: ""
+            memoryDisplay = incoming.displayPayload
             memoryTimestamp = incoming.timestamp
             changed = true
         }
@@ -240,6 +243,7 @@ internal object WearReminderStore {
             }
         if (acceptWearDisplay(memoryTimestamp, persisted.timestamp, latest)) {
             memorySummary = latest.summary ?: ""
+            memoryDisplay = latest.displayPayload
             memoryTimestamp = latest.timestamp
             changed = true
         }
@@ -267,6 +271,7 @@ internal object WearReminderStore {
         val displayTimestamp = maxOf(memoryTimestamp, persisted.timestamp)
         if (displayTimestamp > 0L) {
             memorySummary = ""
+            memoryDisplay = null
             memoryTimestamp = displayTimestamp
         }
     }

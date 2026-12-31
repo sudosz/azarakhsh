@@ -2,6 +2,117 @@ package io.github.sudosz.azarakhsh.wear
 
 internal const val WEAR_DATA_PATH = "/azarakhsh/summary"
 internal const val WEAR_SUMMARY_LIMIT = 256
+internal const val WEAR_DISPLAY_VERSION = 1
+internal const val WEAR_DISPLAY_MAX_HOME_NUMBER = 99
+
+enum class WearDisplaySource(val code: Int) {
+    NONE(0),
+    PROVIDER(1),
+    MANUAL(2);
+
+    companion object {
+        fun fromCode(code: Int): WearDisplaySource? = entries.firstOrNull { it.code == code }
+    }
+}
+
+enum class WearDisplayStatus(val code: Int) {
+    NO_SCHEDULE(0),
+    EMPTY(1),
+    OK(2),
+    STALE(3),
+    OFFLINE(4);
+
+    companion object {
+        fun fromCode(code: Int): WearDisplayStatus? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/**
+ * Validated, non-PII structured display metadata from the phone's authoritative watch entry. When
+ * absent or invalid on older/malformed payloads, the watch degrades to the legacy summary text.
+ */
+data class WearDisplayPayload(
+    val language: WearLanguage,
+    val sample: Boolean,
+    val homeNumber: Int,
+    val source: WearDisplaySource,
+    val status: WearDisplayStatus,
+    val checkedAt: Long,
+    val validUntil: Long,
+    val windowStart: Long,
+    val windowEnd: Long,
+) {
+    val hasWindow: Boolean
+        get() = windowStart > 0L && windowEnd > windowStart
+
+    companion object {
+        fun fromPayload(
+            version: Int,
+            language: String?,
+            sample: Boolean,
+            homeNumber: Int,
+            source: Int,
+            status: Int,
+            checkedAt: Long,
+            validUntil: Long,
+            windowStart: Long,
+            windowEnd: Long,
+        ): WearDisplayPayload? {
+            if (version != WEAR_DISPLAY_VERSION) return null
+            val parsedLanguage = WearLanguage.fromCode(language) ?: return null
+            if (homeNumber !in 0..WEAR_DISPLAY_MAX_HOME_NUMBER) return null
+            val parsedSource = WearDisplaySource.fromCode(source) ?: return null
+            val parsedStatus = WearDisplayStatus.fromCode(status) ?: return null
+            if (checkedAt < 0L || validUntil < 0L) return null
+            val noWindow = windowStart == 0L && windowEnd == 0L
+            val validWindow = windowStart > 0L && windowEnd > windowStart
+            if (!noWindow && !validWindow) return null
+            when (parsedSource) {
+                WearDisplaySource.NONE -> {
+                    if (
+                        parsedStatus != WearDisplayStatus.NO_SCHEDULE ||
+                            checkedAt != 0L ||
+                            validUntil != 0L ||
+                            !noWindow
+                    ) {
+                        return null
+                    }
+                }
+                WearDisplaySource.MANUAL -> {
+                    if (checkedAt != 0L || validUntil != 0L) return null
+                    if (parsedStatus == WearDisplayStatus.EMPTY && !noWindow) return null
+                    if (parsedStatus == WearDisplayStatus.OK && !validWindow) return null
+                    if (
+                        parsedStatus != WearDisplayStatus.EMPTY &&
+                            parsedStatus != WearDisplayStatus.OK
+                    ) {
+                        return null
+                    }
+                }
+                WearDisplaySource.PROVIDER -> {
+                    if (
+                        (parsedStatus == WearDisplayStatus.EMPTY ||
+                            parsedStatus == WearDisplayStatus.NO_SCHEDULE) && !noWindow
+                    ) {
+                        return null
+                    }
+                    if (parsedStatus == WearDisplayStatus.OK && !validWindow) return null
+                }
+            }
+            return WearDisplayPayload(
+                language = parsedLanguage,
+                sample = sample,
+                homeNumber = homeNumber,
+                source = parsedSource,
+                status = parsedStatus,
+                checkedAt = checkedAt,
+                validUntil = validUntil,
+                windowStart = windowStart,
+                windowEnd = windowEnd,
+            )
+        }
+    }
+}
 
 enum class WearLanguage(val code: String) {
     FA("FA"),
@@ -89,6 +200,7 @@ data class WatchState(
     val summary: String? = null,
     val timestamp: Long = 0L,
     val plan: WearReminderPlan = WearReminderPlan.DISABLED,
+    val displayPayload: WearDisplayPayload? = null,
 ) {
     val hasMessage: Boolean
         get() = timestamp > 0L
