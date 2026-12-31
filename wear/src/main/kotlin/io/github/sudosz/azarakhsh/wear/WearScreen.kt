@@ -207,8 +207,8 @@ private fun WearGlance(state: WatchState, now: Long, scale: WearScale, onReminde
                 style = scale.label,
                 textAlign = TextAlign.Center,
                 modifier =
-                    Modifier.background(StaleBackground, RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.background(StaleBackground, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
         Text(
