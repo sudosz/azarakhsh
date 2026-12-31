@@ -154,7 +154,7 @@ private fun WearGlance(state: WatchState, now: Long, scale: WearScale, onReminde
     if (display == null) {
         // The product mark and concise guidance are enough; no duplicate brand and subtitle.
         Image(
-            painter = painterResource(R.drawable.ic_launcher),
+            painter = painterResource(R.drawable.ic_brand_mark),
             contentDescription = null,
             modifier = Modifier.size(scale.markSize),
         )
