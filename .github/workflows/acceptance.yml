@@ -1,110 +1,117 @@
-name: Android Reminder Acceptance
+name: Wear OS QA Acceptance
 
 on:
   workflow_dispatch:
     inputs:
       api_level:
-        description: Disposable emulator API level
+        description: Official Wear OS 5 emulator API level
         required: true
-        default: '35'
+        default: '34'
         type: choice
-        options:
-          - '35'
-          - '34'
+        options: ['34']
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-acceptance-${{ github.ref }}
+  group: wear-qa-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  acceptance:
-    name: Disposable Reminder Acceptance
+  wear-qa:
+    name: Isolated Wear OS QA
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
-      - name: Set Up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - name: Set Up Android SDK 35
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
-
-      - name: Build Acceptance APK
-        run: ./gradlew :app:assembleAcceptance --no-daemon --stacktrace
-
-      - name: Verify Isolated Acceptance APK
-        run: |
-          set -euo pipefail
-          sdk="$ANDROID_HOME/build-tools/35.0.0"
-          apk="app/build/outputs/apk/acceptance/app-acceptance.apk"
-          test -f "$apk"
-          "$sdk/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/acceptance.cert"
-          "$sdk/aapt" dump badging "$apk" > "$RUNNER_TEMP/acceptance.manifest"
-          grep -F "package: name='io.github.sudosz.azarakhsh.acceptance'" "$RUNNER_TEMP/acceptance.manifest"
-          grep -F "application-debuggable" "$RUNNER_TEMP/acceptance.manifest"
-          grep -F "CN=Android Debug" "$RUNNER_TEMP/acceptance.cert"
-          for permission in android.permission.INTERNET android.permission.READ_CALENDAR android.permission.WRITE_CALENDAR; do
-            if grep -F "$permission" "$RUNNER_TEMP/acceptance.manifest"; then
-              echo "The acceptance test variant must not request $permission."
-              exit 1
-            fi
-          done
-          sha256sum "$apk" | tee "$RUNNER_TEMP/acceptance.apk.sha256"
-
-      - name: Enable Emulator Acceleration
-        run: |
-          sudo chgrp "$(id -gn)" /dev/kvm
-          sudo chmod g+rw /dev/kvm
-
-      - name: Test Disposable Reminder Delivery
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ inputs.api_level }}
-          arch: x86_64
-          profile: pixel_6
-          emulator-port: 5554
-          disable-animations: true
-          script: python3 scripts/test_acceptance_reminders.py --serial emulator-5554 --apk app/build/outputs/apk/acceptance/app-acceptance.apk --evidence acceptance-evidence.json --commit "$GITHUB_SHA" --disposable-emulator
-
-      - name: Upload Sanitized Acceptance Evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: acceptance-evidence-api-${{ inputs.api_level }}-${{ github.run_id }}
-          path: acceptance-evidence.json
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Collect Verified Acceptance APK
+      - name: Verify Exact Product Source
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          sha256sum -c "$RUNNER_TEMP/acceptance.apk.sha256"
-          mkdir acceptance-artifact
-          cp app/build/outputs/apk/acceptance/app-acceptance.apk acceptance-artifact/Azarakhsh-Acceptance.apk
-          cp "$RUNNER_TEMP/acceptance.cert" acceptance-artifact/certificate.txt
-          cp "$RUNNER_TEMP/acceptance.manifest" acceptance-artifact/manifest.txt
-          printf '%s\n' "$GITHUB_SHA" > acceptance-artifact/COMMIT
-          cd acceptance-artifact
-          sha256sum Azarakhsh-Acceptance.apk certificate.txt manifest.txt COMMIT > SHA256SUMS
+          test "$(git rev-parse HEAD^)" = 8816980169e893ea9ce0d354d3704c6add25999b
+          test "$(git rev-parse 'HEAD^^{tree}')" = 495d3e82209ee7c879db55c371d5e2e25aa843dd
+          test "$(git diff --name-only HEAD^ HEAD)" = $'.github/workflows/acceptance.yml\nscripts/test_wear_qa_ci.sh'
 
-      - name: Upload Verified Acceptance APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Set Up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
-          name: acceptance-apk-api-${{ inputs.api_level }}-${{ github.run_id }}
-          path: acceptance-artifact/
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set Up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 platform-tools emulator'
+
+      - name: Verify Acceleration
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+
+      - name: Build and Verify QA APK Pair
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :wear:assembleQa :wear:assembleQaAndroidTest
+          mkdir -p wear-qa-artifact
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          cp wear/build/outputs/apk/qa/wear-qa.apk wear-qa-artifact/
+          cp wear/build/outputs/apk/androidTest/qa/wear-qa-androidTest.apk wear-qa-artifact/
+          cd wear-qa-artifact
+          for apk in *.apk; do
+            "$sdk/apksigner" verify --print-certs "$apk" > "$apk.cert.txt"
+            "$sdk/aapt" dump badging "$apk" > "$apk.badging.txt"
+            grep -Fx 'Signer #1 certificate DN: C=US, O=Android, CN=Android Debug' "$apk.cert.txt" || grep -F 'CN=Android Debug' "$apk.cert.txt"
+          done
+          grep -F "package: name='io.github.sudosz.azarakhsh.qa'" wear-qa.apk.badging.txt
+          grep -F "package: name='io.github.sudosz.azarakhsh.qa.test'" wear-qa-androidTest.apk.badging.txt
+          test "$(grep 'certificate SHA-256 digest:' wear-qa.apk.cert.txt)" = "$(grep 'certificate SHA-256 digest:' wear-qa-androidTest.apk.cert.txt)"
+          printf '%s\n' 8816980169e893ea9ce0d354d3704c6add25999b > PRODUCT_COMMIT
+          printf '%s\n' "$GITHUB_SHA" > WORKFLOW_COMMIT
+          sha256sum *.apk *.txt *_COMMIT > SHA256SUMS
+
+      - name: Run Wear Unit Checks
+        timeout-minutes: 8
+        continue-on-error: true
+        id: unit_checks
+        run: ./gradlew --no-daemon :wear:testQaUnitTest :wear:lintQa
+
+      - name: Run Native Wear QA
+        timeout-minutes: 41
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ inputs.api_level }}
+          target: android-wear
+          arch: x86_64
+          profile: wearos_small_round
+          avd-name: WearSmallQA
+          emulator-port: 5554
+          ram-size: 2048M
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
+          disable-animations: true
+          script: bash scripts/test_wear_qa_ci.sh
+
+      - name: Preserve QA Evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wear-qa-8816980-${{ github.run_id }}
+          path: wear-qa-artifact/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
+
+      - name: Require Unit and Lint Success
+        if: always()
+        env:
+          UNIT_OUTCOME: ${{ steps.unit_checks.outcome }}
+        run: test "$UNIT_OUTCOME" = success
